@@ -1,17 +1,15 @@
-import Dependencies._
 import ProjectInfo._
 import kevinlee.sbt.SbtCommon.crossVersionProps
 import kevinlee.semver.{Major, Minor, SemanticVersion}
 import org.scoverage.coveralls.Imports.CoverallsKeys._
 
-ThisBuild / scalaVersion     := "2.12.8"
-ThisBuild / version          := "0.1.0-SNAPSHOT"
+ThisBuild / scalaVersion     := ProjectScalaVersion
+ThisBuild / version          := ProjectVersion
 ThisBuild / organization     := "kevinlee"
 
 lazy val root = (project in file("."))
   .settings(
     name := "just-http"
-  , version      := ProjectVersion
   , description  := "Just HTTP Client for Scala"
   , developers   := List(
     Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
@@ -31,30 +29,31 @@ lazy val root = (project in file("."))
     }.distinct
   , wartremoverErrors in (Compile, compile) ++= commonWarts
   , wartremoverErrors in (Test, compile) ++= commonWarts
-  , resolvers += hedgehogRepo
-  , libraryDependencies ++= hedgehogLibs
+  , resolvers ++= Seq(Deps.hedgehogRepo, Deps.kevinsRepo)
+  , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp)
   , dependencyOverrides ++= crossVersionProps(Seq.empty[ModuleID], SemanticVersion.parseUnsafe(scalaVersion.value)) {
-    case (Major(2), Minor(10)) =>
-      Seq("org.wartremover" %% "wartremover" % "2.3.7")
-    case x =>
-      Seq.empty
-  }
+      case (Major(2), Minor(10)) =>
+        Seq("org.wartremover" %% "wartremover" % "2.3.7")
+      case x =>
+        Seq.empty
+    }
   , testFrameworks ++= Seq(TestFramework("hedgehog.sbt.Framework"))
 
   /* Bintray { */
   , bintrayPackageLabels := Seq("Scala", "HTTP", "HTTP Client")
   , bintrayVcsUrl := Some("""git@github.com:Kevin-Lee/just-http.git""")
+  , licenses += ("MIT", url("http://opensource.org/licenses/MIT"))
   /* } Bintray */
 
   , initialCommands in console := """import kevinlee.http._"""
 
   /* Coveralls { */
   , coverageHighlighting := (CrossVersion.partialVersion(scalaVersion.value) match {
-    case Some((2, 10)) =>
-      false
-    case _ =>
-      true
-  })
+      case Some((2, 10)) =>
+        false
+      case _ =>
+        true
+    })
   , coverallsTokenFile := Option(s"""${Path.userHome.absolutePath}/.coveralls-credentials""")
   /* } Coveralls */
 
