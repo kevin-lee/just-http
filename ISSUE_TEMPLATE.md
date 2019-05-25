@@ -1,22 +1,15 @@
-Issue
-=====
-Summary 
--------
+# Issue
 
-Project Details
----------------
+## Summary 
+
+## Project Details
 Version:
 
-Description
------------
+## Description
 
-Possible Cause
-==============
-Cause
-=====
 
-Possible Solution
-=================
-Solution
-========
+# Possible Cause
+# Cause
 
+# Possible Solution
+# Solution

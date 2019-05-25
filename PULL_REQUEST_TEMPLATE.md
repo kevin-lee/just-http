@@ -1,23 +1,22 @@
-Summary
-=======
+# Summary
 Close #0 - Summary
 * Details
 * 
 
 ***
 
-just-http v0.0.0
-============
-Done
-----
+# just-http v0.0.0
+
+## Done
+
 * Blah (#999)
 *
 *
 
 ***
 
-Release v0.0.0 => master
-========================
+# Release v0.0.0 => master
+
 Details: [v0.0.0](https://github.com/Kevin-Lee/just-http/releases/tag/v0.0.0)
 
 ***
