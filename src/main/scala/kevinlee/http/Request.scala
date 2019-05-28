@@ -1,10 +1,12 @@
 package kevinlee.http
 
+import java.net.{URI, URLEncoder}
+
 /**
   * @author Kevin Lee
   * @since 2019-04-17
   */
-final case class Request(url: String, method: Request.Method, headers: Request.Headers)
+final case class Request(uri: URI, method: Request.Method, headers: Request.Headers)
 
 object Request {
 
@@ -37,4 +39,15 @@ object Request {
   object Headers {
     def empty: Headers = Headers(List.empty)
   }
+
+  final case class Params(params: List[(String, String)]) extends AnyVal
+  object Params {
+    def empty: Params = Params(List.empty)
+  }
+
+  def buildParams(params: Params): String = (for {
+    (name, value) <- params.params
+    encodedName = URLEncoder.encode(name, "UTF-8")
+    encodedValue = URLEncoder.encode(value, "UTF-8")
+  } yield s"$encodedName=$encodedValue").mkString("&")
 }

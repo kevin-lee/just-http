@@ -1,10 +1,11 @@
 package kevinlee.http
 
 import java.io.{ByteArrayOutputStream, IOException}
-import java.net.{HttpURLConnection, MalformedURLException, URL, URLConnection}
-
+import java.net._
 import javax.net.ssl.HttpsURLConnection
+
 import kevinlee.fp.Implicits._
+import kevinlee.http.Request.Params
 
 import scala.collection.JavaConverters._
 
@@ -22,12 +23,41 @@ object Connection {
   def httpsConnection(httpsUrlConnection: HttpsURLConnection): HttpConnection =
     HttpConnection(httpsUrlConnection)
 
-  def toUrl(url: String): Either[HttpError, URL] =
+  def uri(uri: String): Either[HttpError, URI] =
     try {
-      new URL(url).right
+      URI.create(uri).right
     } catch {
+      case ex: URISyntaxException =>
+        HttpError.uriSyntaxError(uri, ex).left
+    }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def uriWithParams(uri: URI, params: Params): Either[HttpError, URI] = {
+    val query = Request.buildParams(params)
+    try {
+      new URI(
+        uri.getScheme, uri.getAuthority, uri.getPath, query, null
+      ).right
+    } catch {
+      case ex: URISyntaxException =>
+        HttpError.uriSyntaxError(
+          s"""schema: ${uri.getScheme}
+             |authority: ${uri.getAuthority}
+             |path: ${uri.getPath}
+             |query: $query""".stripMargin
+        , ex
+        ).left
+    }
+  }
+
+  def toUrl(uri: URI): Either[HttpError, URL] =
+    try {
+      uri.toURL.right
+    } catch {
+      case _: IllegalArgumentException =>
+        HttpError.nonAbsoluteUri(uri).left
       case ex: MalformedURLException =>
-        HttpError.malformedUrl(url, ex.getMessage).left
+        HttpError.malformedUrl(uri, ex.getMessage).left
     }
 
   def openConnection(url: URL): Either[HttpError, URLConnection] =
@@ -38,9 +68,9 @@ object Connection {
         HttpError.ioError(ex).left
     }
 
-  def toHttpConnection(url: String): Either[HttpError, HttpConnection] =
+  def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
     for {
-      validUrl <- toUrl(url)
+      validUrl <- toUrl(uri)
       urlConnection <- openConnection(validUrl)
       response <- urlConnection match {
           case connection: HttpsURLConnection =>
