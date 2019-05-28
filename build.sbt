@@ -15,6 +15,7 @@ lazy val root = (project in file("."))
     Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
   )
   , crossScalaVersions := CrossScalaVersions
+  , fork := true
   , scalacOptions :=
     crossVersionProps(Seq.empty, SemanticVersion.parseUnsafe(scalaVersion.value)) {
       case (Major(2), Minor(12)) =>

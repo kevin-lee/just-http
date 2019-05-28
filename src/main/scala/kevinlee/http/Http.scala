@@ -1,30 +1,31 @@
 package kevinlee.http
 
+import kevinlee.http.Request.Params
+
 /**
   * @author Kevin Lee
   * @since 2019-05-26
   */
-object Http {
-  def get(url: String): Either[HttpError, Response] =
-    request(Request(url, Request.Method.get, Request.Headers.empty))
+object Http extends CrossVersion {
+  def get(url: String, params: Params): Either[HttpError, Response] = for {
+    uri <- Connection.uri(url)
+    response <- request(Request(uri, Request.Method.get, Request.Headers.empty), params)
+  } yield response
 
-  def request(request: Request): Either[HttpError, Response] = request match {
-    case Request(url, method, headers) =>
-      val httpConnection = Connection.toHttpConnection(url)
-      httpConnection match {
-        case Right(connection) =>
-          Connection.setMethod(connection, method)
-          Connection.setRequestHeaders(connection, headers)
+  def request(request: Request, params: Params): Either[HttpError, Response] =
+    for {
+      uriWithParams <- Connection.uriWithParams(request.uri, params)
+      connection <- Connection.toHttpConnection(uriWithParams)
+      _ = Connection.setMethod(connection, request.method)
+      _ = Connection.setRequestHeaders(connection, request.headers)
+    } yield {
+      request.method match {
+        case Request.Method.Get =>
+          Connection.getResponse(connection)
 
-          method match {
-            case Request.Method.Get =>
-              Right(Connection.getResponse(connection))
-
-            case _ =>
-              ???
-          }
-        case Left(error) =>
-          Left(error)
+        case _ =>
+          ???
       }
-  }
+    }
+
 }
