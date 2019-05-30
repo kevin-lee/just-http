@@ -1,13 +1,13 @@
 package kevinlee.http
 
-import java.io.{ByteArrayOutputStream, IOException}
+import java.io.IOException
 import java.net._
+
 import javax.net.ssl.HttpsURLConnection
 
 import kevinlee.fp.Implicits._
-import kevinlee.http.Request.Params
 
-import scala.collection.JavaConverters._
+import kevinlee.http.Request.Params
 
 /**
   * @author Kevin Lee
@@ -89,22 +89,5 @@ object Connection {
     headers.headers.foreach { case (name, value) =>
       connection.httpUrlConnection.setRequestProperty(name, value)
     }
-
-  def getResponse(connection: HttpConnection): Response = {
-    val httpUrlConnection = connection.httpUrlConnection
-    IoUtil.tryWith(httpUrlConnection.getInputStream) { input =>
-      IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
-        IoUtil.transfer(8192, input, output)
-        val headers = httpUrlConnection.getHeaderFields.asScala.toList.map { case (k, v) =>
-          (k, v.asScala.toList)
-        }
-        Response(
-          Status(httpUrlConnection.getResponseCode)
-        , Response.Headers(headers)
-        , Body(output.toByteArray)
-        )
-      }
-    }
-  }
 
 }

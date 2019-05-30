@@ -25,8 +25,28 @@ object TestServer {
       val out = exchange.getResponseBody
       val query = exchange.getRequestURI.getRawQuery
       val response = if (query.isEmpty) responseBody else s"$responseBody - $query"
-      exchange.sendResponseHeaders(200, response.length.toLong)
-      out.write(response.getBytes)
+      val responseBytes = response.getBytes("UTF-8")
+      exchange.sendResponseHeaders(200, responseBytes.length.toLong)
+      out.write(responseBytes)
+      out.flush()
+    }
+  }
+  def httpHandlerPost(responseBody: String): HttpHandler = new HttpHandler {
+    override def handle(exchange: HttpExchange): Unit = {
+//      val query = Option(exchange.getRequestURI.getRawQuery)
+      val length = exchange.getRequestHeaders.getFirst("Content-length").toInt
+      val inputBody =  if (length > 0) {
+          val inputBytes = Array.ofDim[Byte](length)
+          exchange.getRequestBody.read(inputBytes)
+          s" - ${new String(inputBytes)}"
+        } else {
+          ""
+        }
+      val response = s"$responseBody$inputBody"
+      val responseBytes = response.getBytes("UTF-8")
+      val out = exchange.getResponseBody
+      exchange.sendResponseHeaders(200, responseBytes.length.toLong)
+      out.write(responseBytes)
       out.flush()
     }
   }
