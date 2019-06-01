@@ -2,10 +2,16 @@ package kevinlee.http
 
 import java.net.URLEncoder
 
+import TestServer.serverStartAndResponse
+
 import hedgehog._
 import hedgehog.runner._
 
 import kevinlee.http.Request.Params
+
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.duration._
+import scala.concurrent.{Await, Future}
 
 /**
   * @author Kevin Lee
@@ -24,17 +30,18 @@ object HttpSpec extends Properties {
     val server = TestServer.newServer(
         8000
       , Map(
-          "/test" -> TestServer.httpHandler(message)
+          "/test" -> TestServer.httpGetHandler(message)
         )
       )
-    server.start()
-    val result = Http.get("http://localhost:8000/test", Params.empty)
+    val serverFuture = Future(server)
+    val response = Future(Http.get("http://localhost:8000/test", Params.empty))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
     server.stop(1)
     result match {
-      case Right(response) =>
+      case Right(res) =>
         Result.all(List(
-          (response.status ==== Status(200)).log("status ==== 200")
-        , (response.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -52,17 +59,18 @@ object HttpSpec extends Properties {
     val server = TestServer.newServer(
         8000
       , Map(
-          "/test" -> TestServer.httpHandler(message)
+          "/test" -> TestServer.httpGetHandler(message)
         )
       )
-    server.start()
-    val result = Http.get("http://localhost:8000/test", params)
+    val serverFuture = Future(server)
+    val response = Future(Http.get("http://localhost:8000/test", params))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
     server.stop(1)
     result match {
-      case Right(response) =>
+      case Right(res) =>
         Result.all(List(
-          (response.status ==== Status(200)).log("status ==== 200")
-        , (response.body.bytes.map(_.toChar).mkString ==== expected).log(s"body ==== $expected")
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== expected).log(s"body ==== $expected")
         ))
 
       case Left(error) =>
@@ -74,18 +82,19 @@ object HttpSpec extends Properties {
     val server = TestServer.newServer(
         8000
       , Map(
-          "/test" -> TestServer.httpHandlerPost(message)
+          "/test" -> TestServer.httpPostHandler(message)
         )
       )
-    server.start()
-    val result = Http.post("http://localhost:8000/test", Params.empty)
+    val serverFuture = Future(server)
+    val response = Future(Http.post("http://localhost:8000/test", Params.empty))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
     server.stop(1)
 
     result match {
-      case Right(response) =>
+      case Right(res) =>
         Result.all(List(
-          (response.status ==== Status(200)).log("status ==== 200")
-        , (response.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -93,6 +102,7 @@ object HttpSpec extends Properties {
     }
   }
 
+  @SuppressWarnings(Array("org.wartremover.warts.ExplicitImplicitTypes"))
   def testHttpPostWithParams: Result = {
     val message = "Test response"
     val params = Params(List("id" -> "999", "name" -> "Kevin"))
@@ -100,25 +110,29 @@ object HttpSpec extends Properties {
       s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
     }.mkString("&")
     val expected = s"$message - $query"
+
     val server = TestServer.newServer(
-        8000
+      8000
       , Map(
-          "/test" -> TestServer.httpHandlerPost(message)
-        )
+        "/test" -> TestServer.httpPostHandler(message)
       )
-    server.start()
-    val result = Http.post("http://localhost:8000/test", params)
+    )
+
+    val serverFuture = Future(server)
+    val response = Future(Http.post("http://localhost:8000/test", params))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
     server.stop(1)
     result match {
-      case Right(response) =>
+      case Right(res) =>
         Result.all(List(
-          (response.status ==== Status(200)).log("status ==== 200")
-        , (response.body.bytes.map(_.toChar).mkString ==== expected).log(s"body ==== $expected")
-        ))
-
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== expected)
+            .log(s"body ==== $expected")
+      ))
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"Left(error: $error)")
     }
+
   }
 
 }

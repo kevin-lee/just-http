@@ -15,6 +15,7 @@ object HttpError {
   final case class NonAbsoluteUri(uri: URI) extends HttpError
   final case class MalformedUrl(uri: URI, message: String) extends HttpError
   final case class IoError(ioException: IOException) extends HttpError
+  final case class ServerError(nonFatal: Throwable) extends HttpError
 
   def unsupportedUrlConnection(urlConnection: URLConnection): HttpError =
     UnsupportedUrlConnection(urlConnection)
@@ -31,6 +32,9 @@ object HttpError {
   def ioError(ioException: IOException): HttpError =
     IoError(ioException)
 
+  def serverError(nonFatal: Throwable): HttpError =
+    ServerError(nonFatal)
+
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
       s"URLConnection is not supported. URLConnection: $urlConnection"
@@ -46,5 +50,8 @@ object HttpError {
 
     case IoError(ioException) =>
       s"IOException: ${ioException.getMessage}"
+
+    case ServerError(nonFatal) =>
+      s"ServerError: ${nonFatal.getMessage}"
   }
 }
