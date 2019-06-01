@@ -3,12 +3,38 @@ package kevinlee.http
 import java.net.InetSocketAddress
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
+import kevinlee.fp.{EitherT, Monad}
+import kevinlee.fp.Implicits._
+
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 
 /**
  * @author Kevin Lee
  * @since 2019-05-26
  */
 object TestServer {
+
+  //TODO: Move this to the just-fp project
+  @SuppressWarnings(Array("org.wartremover.warts.ImplicitParameter"))
+  implicit def futureMonad(implicit ec: ExecutionContext): Monad[Future] = new Monad[Future] {
+    override def flatMap[A, B](ma: Future[A])(f: A => Future[B]): Future[B] =
+      ma.flatMap(f)
+
+    override def pure[A](a: => A): Future[A] =
+      Future(a)
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.ImplicitParameter"))
+  def serverStartAndResponse[A](
+    server: => Future[HttpServer]
+  , response: => Future[Either[HttpError, A]]
+  )(implicit ec: ExecutionContext): Future[Either[HttpError, A]] = (for {
+    _ <- EitherT.eitherT(
+        server.map(s => try s.start().right catch { case NonFatal(ex) => ex.left })
+      ).leftMap(HttpError.serverError)
+    r <- EitherT.eitherT(response)
+  } yield r).run
 
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
   def newServer(port: Int, contextMap: Map[String, HttpHandler]): HttpServer = {
@@ -20,7 +46,7 @@ object TestServer {
     server
   }
 
-  def httpHandler(responseBody: String): HttpHandler = new HttpHandler {
+  def httpGetHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
       val out = exchange.getResponseBody
       val query = exchange.getRequestURI.getRawQuery
@@ -31,7 +57,7 @@ object TestServer {
       out.flush()
     }
   }
-  def httpHandlerPost(responseBody: String): HttpHandler = new HttpHandler {
+  def httpPostHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
 //      val query = Option(exchange.getRequestURI.getRawQuery)
       val length = exchange.getRequestHeaders.getFirst("Content-length").toInt
