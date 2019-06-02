@@ -40,6 +40,10 @@ lazy val root = (project in file("."))
     }
   , testFrameworks ++= Seq(TestFramework("hedgehog.sbt.Framework"))
 
+  /* GitHub Release { */
+  , gitTagFrom := "master"
+  /* } GitHub Release */
+
   /* Bintray { */
   , bintrayPackageLabels := Seq("Scala", "HTTP", "HTTP Client")
   , bintrayVcsUrl := Some("""git@github.com:Kevin-Lee/just-http.git""")
