@@ -3,8 +3,9 @@ package kevinlee.http
 import java.net.InetSocketAddress
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
-import kevinlee.fp.{EitherT, Monad}
+
 import kevinlee.fp.Implicits._
+import kevinlee.fp._
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.control.NonFatal
@@ -15,25 +16,15 @@ import scala.util.control.NonFatal
  */
 object TestServer {
 
-  //TODO: Move this to the just-fp project
-  @SuppressWarnings(Array("org.wartremover.warts.ImplicitParameter"))
-  implicit def futureMonad(implicit ec: ExecutionContext): Monad[Future] = new Monad[Future] {
-    override def flatMap[A, B](ma: Future[A])(f: A => Future[B]): Future[B] =
-      ma.flatMap(f)
-
-    override def pure[A](a: => A): Future[A] =
-      Future(a)
-  }
-
   @SuppressWarnings(Array("org.wartremover.warts.ImplicitParameter"))
   def serverStartAndResponse[A](
     server: => Future[HttpServer]
   , response: => Future[Either[HttpError, A]]
   )(implicit ec: ExecutionContext): Future[Either[HttpError, A]] = (for {
-    _ <- EitherT.eitherT(
+    _ <- EitherT(
         server.map(s => try s.start().right catch { case NonFatal(ex) => ex.left })
       ).leftMap(HttpError.serverError)
-    r <- EitherT.eitherT(response)
+    r <- EitherT(response)
   } yield r).run
 
   @SuppressWarnings(Array("org.wartremover.warts.Null"))

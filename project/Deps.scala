@@ -1,7 +1,7 @@
 import sbt._
 
 object Deps {
-  val hedgehogVersion = "d74f5bb31f26d3e3b7f7d0198b6e768a1ed20669"
+  val hedgehogVersion = "71d2bc64e6ac3ecf407d4ab0337b5eb0ce1288c0"
   val hedgehogRepo: URLRepository =
     Resolver.url(
       "bintray-scala-hedgehog",
@@ -16,7 +16,7 @@ object Deps {
 
   val kevinsRepo: Resolver = "Kevin's Repo" at "https://dl.bintray.com/kevinlee/maven"
 
-  val justFp: ModuleID = "kevinlee" %% "just-fp" % "0.2.0"
+  val justFp: ModuleID = "kevinlee" %% "just-fp" % "0.4.0"
 
   val wartRemover: ModuleID = "org.wartremover" % "sbt-wartremover" % "2.2.1"
 
