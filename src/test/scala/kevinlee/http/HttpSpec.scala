@@ -25,6 +25,8 @@ object HttpSpec extends Properties {
   , example("test Http.post with params", testHttpPostWithParams)
   )
 
+  private val atMost: FiniteDuration = 2.second
+
   def testHttpGet: Result = {
     val message = "Test response"
     val server = TestServer.newServer(
@@ -35,8 +37,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.get("http://localhost:8000/test", Params.empty))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
-    server.stop(1)
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
     result match {
       case Right(res) =>
         Result.all(List(
@@ -64,8 +65,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.get("http://localhost:8000/test", params))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
-    server.stop(1)
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
     result match {
       case Right(res) =>
         Result.all(List(
@@ -77,6 +77,7 @@ object HttpSpec extends Properties {
         Result.failure.log(s"error: $error")
     }
   }
+
   def testHttpPost: Result = {
     val message = "Test response"
     val server = TestServer.newServer(
@@ -87,8 +88,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.post("http://localhost:8000/test", Params.empty))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
-    server.stop(1)
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
 
     result match {
       case Right(res) =>
@@ -120,8 +120,7 @@ object HttpSpec extends Properties {
 
     val serverFuture = Future(server)
     val response = Future(Http.post("http://localhost:8000/test", params))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), 1.second)
-    server.stop(1)
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
     result match {
       case Right(res) =>
         Result.all(List(
