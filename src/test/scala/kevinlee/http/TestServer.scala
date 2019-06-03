@@ -25,6 +25,7 @@ object TestServer {
         server.map(s => try s.start().right catch { case NonFatal(ex) => ex.left })
       ).leftMap(HttpError.serverError)
     r <- EitherT(response)
+    _ = response.onComplete(_ => server.map(_.stop(1)))
   } yield r).run
 
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
