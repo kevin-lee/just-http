@@ -1,6 +1,7 @@
 package kevinlee.http
 
 import java.io.DataOutputStream
+import java.net.URI
 import java.nio.charset.StandardCharsets
 
 import kevinlee.http.Request.Params
@@ -21,32 +22,59 @@ object Http extends CrossVersion {
       } yield Response.fromConnection(connection)
 
     case Request(uri, Request.Method.Post, headers) =>
-      Connection.toHttpConnection(uri).map { connection =>
-        Connection.setMethod(connection, Request.Method.Post)
-        val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
-        val length = byteParams.length
-        Connection.setRequestHeaders(
-          connection, headers.copy(headers.headers ++
-            List(
-              "Content-Type" -> "application/x-www-form-urlencoded"
-            , "charset" -> "UTF-8"
-            , "Content-Length" -> length.toString
-            )
-          )
-        )
-        connection.httpUrlConnection.setDoOutput(true)
-        connection.httpUrlConnection.setInstanceFollowRedirects(false)
-        connection.httpUrlConnection.setUseCaches(false)
-        IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) {
-          outputStream =>
-            outputStream.write(byteParams)
-            outputStream.flush()
-          }
-        Response.fromConnection(connection)
-      }
+      processPostOrPut(uri, PostOrPut.post, params, headers)
+
+    case Request(uri, Request.Method.Put, headers) =>
+      processPostOrPut(uri, PostOrPut.put, params, headers)
+
     case _ =>
       ???
   }
+
+  private[this] sealed trait PostOrPut
+
+  private[this] object PostOrPut {
+    final case object Post extends PostOrPut
+    final case object Put extends PostOrPut
+
+    def post: PostOrPut = Post
+    def put: PostOrPut = Put
+
+    def toRequestMethod(postOrPut: PostOrPut): Request.Method = postOrPut match {
+      case PostOrPut.Post => Request.Method.Post
+      case PostOrPut.Put => Request.Method.Put
+    }
+  }
+
+  private def processPostOrPut(
+    uri: URI
+  , method: PostOrPut
+  , params: Params
+  , headers: Request.Headers
+  ): Either[HttpError, Response] =
+    Connection.toHttpConnection(uri).map { connection =>
+      Connection.setMethod(connection, PostOrPut.toRequestMethod(method))
+      val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
+      val length = byteParams.length
+      Connection.setRequestHeaders(
+        connection, headers.copy(headers.headers ++
+          List(
+              "Content-Type" -> "application/x-www-form-urlencoded"
+            , "charset" -> "UTF-8"
+            , "Content-Length" -> length.toString
+          )
+        )
+      )
+      connection.httpUrlConnection.setDoOutput(true)
+      connection.httpUrlConnection.setInstanceFollowRedirects(false)
+      connection.httpUrlConnection.setUseCaches(false)
+      IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) {
+        outputStream =>
+          outputStream.write(byteParams)
+          outputStream.flush()
+      }
+      Response.fromConnection(connection)
+    }
 
   def get(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
@@ -56,6 +84,11 @@ object Http extends CrossVersion {
   def post(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
     response <- request(Request(uri, Request.Method.post, Request.Headers.empty), params)
+  } yield response
+
+  def put(url: String, params: Params): Either[HttpError, Response] = for {
+    uri <- Connection.uri(url)
+    response <- request(Request(uri, Request.Method.put, Request.Headers.empty), params)
   } yield response
 
 }
