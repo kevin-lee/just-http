@@ -23,6 +23,8 @@ object HttpSpec extends Properties {
   , example("test Http.get with params", testHttpGetWithParams)
   , example("test Http.post", testHttpPost)
   , example("test Http.post with params", testHttpPostWithParams)
+  , example("test Http.put", testHttpPut)
+  , example("test Http.put with params", testHttpPutWithParams)
   )
 
   private val atMost: FiniteDuration = 2.second
@@ -102,7 +104,6 @@ object HttpSpec extends Properties {
     }
   }
 
-  @SuppressWarnings(Array("org.wartremover.warts.ExplicitImplicitTypes"))
   def testHttpPostWithParams: Result = {
     val message = "Test response"
     val params = Params(List("id" -> "999", "name" -> "Kevin"))
@@ -120,6 +121,61 @@ object HttpSpec extends Properties {
 
     val serverFuture = Future(server)
     val response = Future(Http.post("http://localhost:8000/test", params))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    result match {
+      case Right(res) =>
+        Result.all(List(
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== expected)
+            .log(s"body ==== $expected")
+      ))
+      case Left(error) =>
+        Result.failure.log(s"Left(error: $error)")
+    }
+
+  }
+
+  def testHttpPut: Result = {
+    val message = "Test response"
+    val server = TestServer.newServer(
+        8000
+      , Map(
+          "/test" -> TestServer.httpPostHandler(message)
+        )
+      )
+    val serverFuture = Future(server)
+    val response = Future(Http.put("http://localhost:8000/test", Params.empty))
+    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+
+    result match {
+      case Right(res) =>
+        Result.all(List(
+          (res.status ==== Status(200)).log("status ==== 200")
+        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+        ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: $error")
+    }
+  }
+
+  def testHttpPutWithParams: Result = {
+    val message = "Test response"
+    val params = Params(List("id" -> "999", "name" -> "Kevin"))
+    val query = params.params.map { case (name, value) =>
+      s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
+    }.mkString("&")
+    val expected = s"$message - $query"
+
+    val server = TestServer.newServer(
+      8000
+      , Map(
+        "/test" -> TestServer.httpPostHandler(message)
+      )
+    )
+
+    val serverFuture = Future(server)
+    val response = Future(Http.put("http://localhost:8000/test", params))
     val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
     result match {
       case Right(res) =>
