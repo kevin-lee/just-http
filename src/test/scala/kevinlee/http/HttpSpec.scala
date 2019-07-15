@@ -10,8 +10,7 @@ import hedgehog.runner._
 import kevinlee.http.Request.Params
 
 import scala.concurrent.ExecutionContext.Implicits.global
-import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.Future
 
 /**
   * @author Kevin Lee
@@ -27,8 +26,6 @@ object HttpSpec extends Properties {
   , example("test Http.put with params", testHttpPutWithParams)
   )
 
-  private val atMost: FiniteDuration = 2.second
-
   def testHttpGet: Result = {
     val message = "Test response"
     val server = TestServer.newServer(
@@ -39,7 +36,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.get("http://localhost:8000/test", Params.empty))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
     result match {
       case Right(res) =>
         Result.all(List(
@@ -67,7 +64,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.get("http://localhost:8000/test", params))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
     result match {
       case Right(res) =>
         Result.all(List(
@@ -90,7 +87,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.post("http://localhost:8000/test", Params.empty))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
 
     result match {
       case Right(res) =>
@@ -121,7 +118,7 @@ object HttpSpec extends Properties {
 
     val serverFuture = Future(server)
     val response = Future(Http.post("http://localhost:8000/test", params))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
     result match {
       case Right(res) =>
         Result.all(List(
@@ -145,7 +142,7 @@ object HttpSpec extends Properties {
       )
     val serverFuture = Future(server)
     val response = Future(Http.put("http://localhost:8000/test", Params.empty))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
 
     result match {
       case Right(res) =>
@@ -176,7 +173,7 @@ object HttpSpec extends Properties {
 
     val serverFuture = Future(server)
     val response = Future(Http.put("http://localhost:8000/test", params))
-    val result = Await.result(serverStartAndResponse(serverFuture, response), atMost)
+    val result = serverStartAndResponse(serverFuture, response)
     result match {
       case Right(res) =>
         Result.all(List(

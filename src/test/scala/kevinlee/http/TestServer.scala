@@ -3,11 +3,13 @@ package kevinlee.http
 import java.net.InetSocketAddress
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
-
 import kevinlee.fp.Implicits._
 import kevinlee.fp._
 
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.duration.FiniteDuration
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.concurrent.duration._
+
 import scala.util.control.NonFatal
 
 /**
@@ -16,17 +18,23 @@ import scala.util.control.NonFatal
  */
 object TestServer {
 
+  private val atMost: FiniteDuration = 2.seconds
+
   @SuppressWarnings(Array("org.wartremover.warts.ImplicitParameter"))
   def serverStartAndResponse[A](
     server: => Future[HttpServer]
   , response: => Future[Either[HttpError, A]]
-  )(implicit ec: ExecutionContext): Future[Either[HttpError, A]] = (for {
-    _ <- EitherT(
-        server.map(s => try s.start().right catch { case NonFatal(ex) => ex.left })
-      ).leftMap(HttpError.serverError)
-    r <- EitherT(response)
-    _ = response.onComplete(_ => server.map(_.stop(1)))
-  } yield r).run
+  )(implicit ec: ExecutionContext): Either[HttpError, A] =
+    Await.result(
+      (for {
+        _ <- EitherT(
+            server.map(s => try s.start().right catch { case NonFatal(ex) => ex.left })
+          ).leftMap(HttpError.serverError)
+        r <- EitherT(response)
+        _ = response.onComplete(_ => server.map(_.stop(1)))
+      } yield r).run
+    , atMost
+    )
 
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
   def newServer(port: Int, contextMap: Map[String, HttpHandler]): HttpServer = {
