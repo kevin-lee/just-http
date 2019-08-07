@@ -62,5 +62,5 @@ lazy val root = (project in file("."))
   , coverallsTokenFile := Option(s"""${Path.userHome.absolutePath}/.coveralls-credentials""")
   /* } Coveralls */
 
-)
+  )
 

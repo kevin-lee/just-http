@@ -184,7 +184,5 @@ object HttpSpec extends Properties {
       case Left(error) =>
         Result.failure.log(s"Left(error: $error)")
     }
-
   }
-
 }

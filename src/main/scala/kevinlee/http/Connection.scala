@@ -5,7 +5,7 @@ import java.net._
 
 import javax.net.ssl.HttpsURLConnection
 
-import kevinlee.fp.Implicits._
+import kevinlee.fp.JustSyntax._
 
 import kevinlee.http.Request.Params
 

@@ -3,7 +3,7 @@ package kevinlee.http
 import java.net.InetSocketAddress
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
-import kevinlee.fp.Implicits._
+import kevinlee.fp.JustSyntax._
 import kevinlee.fp._
 
 import scala.concurrent.duration.FiniteDuration
