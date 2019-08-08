@@ -19,7 +19,8 @@ object Http extends CrossVersion {
         connection <- Connection.toHttpConnection(uriWithParams)
         _ = Connection.setMethod(connection, Request.Method.Get)
         _ = Connection.setRequestHeaders(connection, headers)
-      } yield Response.fromConnection(connection)
+        response <- Response.fromConnection(connection)
+      } yield response
 
     case Request(uri, Request.Method.Post, headers) =>
       processPostOrPut(uri, PostOrPut.post, params, headers)
@@ -27,7 +28,10 @@ object Http extends CrossVersion {
     case Request(uri, Request.Method.Put, headers) =>
       processPostOrPut(uri, PostOrPut.put, params, headers)
 
-    case _ =>
+    case Request(uri, Request.Method.Delete, headers) =>
+      processPostOrPut(uri, PostOrPut.delete, params, headers)
+
+    case Request(uri, Request.Method.Head, headers) =>
       ???
   }
 
@@ -36,13 +40,16 @@ object Http extends CrossVersion {
   private[this] object PostOrPut {
     final case object Post extends PostOrPut
     final case object Put extends PostOrPut
+    final case object Delete extends PostOrPut
 
     def post: PostOrPut = Post
     def put: PostOrPut = Put
+    def delete: PostOrPut = Delete
 
     def toRequestMethod(postOrPut: PostOrPut): Request.Method = postOrPut match {
       case PostOrPut.Post => Request.Method.Post
       case PostOrPut.Put => Request.Method.Put
+      case PostOrPut.Delete => Request.Method.Delete
     }
   }
 
@@ -52,7 +59,7 @@ object Http extends CrossVersion {
   , params: Params
   , headers: Request.Headers
   ): Either[HttpError, Response] =
-    Connection.toHttpConnection(uri).map { connection =>
+    Connection.toHttpConnection(uri).flatMap { connection =>
       Connection.setMethod(connection, PostOrPut.toRequestMethod(method))
       val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
       val length = byteParams.length
@@ -89,6 +96,11 @@ object Http extends CrossVersion {
   def put(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
     response <- request(Request(uri, Request.Method.put, Request.Headers.empty), params)
+  } yield response
+
+  def delete(url: String, params: Params): Either[HttpError, Response] = for {
+    uri <- Connection.uri(url)
+    response <- request(Request(uri, Request.Method.delete, Request.Headers.empty), params)
   } yield response
 
 }
