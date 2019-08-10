@@ -6,6 +6,8 @@ import kevinlee.http.Connection.HttpConnection
 
 import scala.collection.JavaConverters._
 
+import kevinlee.fp.JustSyntax._
+
 /**
   * @author Kevin Lee
   * @since 2019-04-17
@@ -19,22 +21,32 @@ object Response {
     def empty: Headers = Headers(List.empty)
   }
 
-  def fromConnection(connection: HttpConnection): Response = {
+  def fromConnection(connection: HttpConnection): Either[HttpError, Response] = {
     val httpUrlConnection = connection.httpUrlConnection
     val status = Status(httpUrlConnection.getResponseCode)
-    IoUtil.tryWith(httpUrlConnection.getInputStream) { input =>
-      IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
-        IoUtil.transfer(8192, input, output)
-        val headers =
-          httpUrlConnection.getHeaderFields.asScala.toList.map { case (k, v) =>
-            (k, v.asScala.toList)
+
+    status match {
+      case Status(200) =>
+        IoUtil.tryWith(httpUrlConnection.getInputStream) { input =>
+          IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
+            IoUtil.transfer(8192, input, output)
+            val headers =
+              httpUrlConnection.getHeaderFields.asScala.toList.map { case (k, v) =>
+                (k, v.asScala.toList)
+              }
+            Response(
+                status
+              , Response.Headers(headers)
+              , Body(output.toByteArray)
+            ).right
           }
-        Response(
-          status
-          , Response.Headers(headers)
-          , Body(output.toByteArray)
-        )
-      }
+        }
+      case Status(statusCode) if statusCode / 100 === 3 =>
+        ???
+      case Status(statusCode) =>
+        ???
+
+
     }
   }
 
