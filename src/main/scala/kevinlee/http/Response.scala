@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 
 import kevinlee.http.Connection.HttpConnection
 
-import scala.collection.JavaConverters._
+import CrossVersion.JavaConverters._
 
 import kevinlee.fp.JustSyntax._
 

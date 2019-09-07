@@ -16,18 +16,6 @@ lazy val root = (project in file("."))
   )
   , crossScalaVersions := CrossScalaVersions
   , fork := true
-  , scalacOptions :=
-    crossVersionProps(Seq.empty, SemanticVersion.parseUnsafe(scalaVersion.value)) {
-      case (Major(2), Minor(12)) =>
-        scalacOptions.value ++ commonScalacOptions
-      case (Major(2), Minor(11)) =>
-        (scalacOptions.value ++ commonScalacOptions).filter(_ != "-Ywarn-unused-import")
-      case _ =>
-        (scalacOptions.value ++ commonScalacOptions)
-          .filter(option =>
-            option != "-Ywarn-unused-import" && option != "-Ywarn-numeric-widen"
-          )
-    }.distinct
   , wartremoverErrors in (Compile, compile) ++= commonWarts
   , wartremoverErrors in (Test, compile) ++= commonWarts
   , resolvers ++= Seq(Deps.hedgehogRepo, Deps.kevinsRepo)

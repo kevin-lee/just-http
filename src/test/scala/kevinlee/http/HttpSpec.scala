@@ -47,7 +47,7 @@ object HttpSpec extends Properties {
         ))
 
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"error: ${HttpError.render(error)}")
     }
   }
 
@@ -75,7 +75,7 @@ object HttpSpec extends Properties {
         ))
 
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"error: ${HttpError.render(error)}")
     }
   }
 
@@ -99,7 +99,7 @@ object HttpSpec extends Properties {
         ))
 
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"error: ${HttpError.render(error)}")
     }
   }
 
@@ -129,7 +129,7 @@ object HttpSpec extends Properties {
             .log(s"body ==== $expected")
       ))
       case Left(error) =>
-        Result.failure.log(s"Left(error: $error)")
+        Result.failure.log(s"Left(error: ${HttpError.render(error)})")
     }
 
   }
@@ -154,7 +154,7 @@ object HttpSpec extends Properties {
         ))
 
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"error: ${HttpError.render(error)}")
     }
   }
 
@@ -184,7 +184,7 @@ object HttpSpec extends Properties {
             .log(s"body ==== $expected")
       ))
       case Left(error) =>
-        Result.failure.log(s"Left(error: $error)")
+        Result.failure.log(s"Left(error: ${HttpError.render(error)})")
     }
   }
 
@@ -208,7 +208,7 @@ object HttpSpec extends Properties {
         ))
 
       case Left(error) =>
-        Result.failure.log(s"error: $error")
+        Result.failure.log(s"error: ${HttpError.render(error)}")
     }
   }
 
@@ -238,7 +238,7 @@ object HttpSpec extends Properties {
             .log(s"body != $expected")
       ))
       case Left(error) =>
-        Result.failure.log(s"Left(error: $error)")
+        Result.failure.log(s"Left(error: ${HttpError.render(error)})")
     }
   }
 

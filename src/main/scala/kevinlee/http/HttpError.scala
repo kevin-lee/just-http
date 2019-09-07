@@ -37,7 +37,7 @@ object HttpError {
 
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
-      s"URLConnection is not supported. URLConnection: $urlConnection"
+      s"URLConnection is not supported. URLConnection: ${urlConnection.toString}"
 
     case UriSyntaxError(uri, uriSyntaxException) =>
       s"URI sytax error: URI: $uri - ${uriSyntaxException.getMessage}"
