@@ -9,7 +9,6 @@ import kevinlee.fp._
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.concurrent.duration._
-
 import scala.util.control.NonFatal
 
 /**
@@ -46,6 +45,19 @@ object TestServer {
     server
   }
 
+  def httpHeadHandler(expectedHeaders: List[(String, List[String])]): HttpHandler = new HttpHandler {
+    override def handle(exchange: HttpExchange): Unit = {
+      val query = exchange.getRequestURI.getRawQuery
+      val headers = exchange.getResponseHeaders
+
+      expectedHeaders.foreach { case (k, vs) =>
+        vs.foreach(headers.add(k, _))
+      }
+      headers.add("query", query)
+      exchange.sendResponseHeaders(200, -1)
+    }
+  }
+
   def httpGetHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
       val out = exchange.getResponseBody
@@ -57,6 +69,7 @@ object TestServer {
       out.flush()
     }
   }
+
   def httpPostHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
 //      val query = Option(exchange.getRequestURI.getRawQuery)
