@@ -17,7 +17,7 @@ object Http extends CrossVersion {
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection <- Connection.toHttpConnection(uriWithParams)
-        _ = Connection.setMethod(connection, Request.Method.Get)
+        _ = Connection.setMethod(connection, Request.Method.get)
         _ = Connection.setRequestHeaders(connection, headers)
         response <- Response.fromConnection(connection)
       } yield response
@@ -32,7 +32,13 @@ object Http extends CrossVersion {
       processPostOrPut(uri, PostOrPut.delete, params, headers)
 
     case Request(uri, Request.Method.Head, headers) =>
-      ???
+      for {
+        uriWithParams <- Connection.uriWithParams(uri, params)
+        connection <- Connection.toHttpConnection(uriWithParams)
+        _ = Connection.setMethod(connection, Request.Method.head)
+        _ = Connection.setRequestHeaders(connection, headers)
+        response <- Response.fromConnection(connection)
+      } yield response
   }
 
   private[this] sealed trait PostOrPut
@@ -82,6 +88,11 @@ object Http extends CrossVersion {
       }
       Response.fromConnection(connection)
     }
+
+  def head(url: String, params: Params): Either[HttpError, Response] = for {
+    uri <- Connection.uri(url)
+    response <- request(Request(uri, Request.Method.head, Request.Headers.empty), params)
+  } yield response
 
   def get(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
