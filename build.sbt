@@ -17,7 +17,6 @@ lazy val root = (project in file("."))
   , crossScalaVersions := CrossScalaVersions
   , unmanagedSourceDirectories in Compile ++= {
       val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/main"
-      println(s"scalaVersion: ${scalaVersion.value}")
       if (scalaVersion.value.startsWith("2.10") || scalaVersion.value.startsWith("2.11"))
         Seq(sharedSourceDir / "scala-2.10_2.11")
       else if (scalaVersion.value.startsWith("2.12"))
