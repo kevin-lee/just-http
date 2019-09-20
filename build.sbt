@@ -19,9 +19,7 @@ lazy val root = (project in file("."))
       val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/main"
       if (scalaVersion.value.startsWith("2.10") || scalaVersion.value.startsWith("2.11"))
         Seq(sharedSourceDir / "scala-2.10_2.11")
-      else if (scalaVersion.value.startsWith("2.12"))
-        Seq(sharedSourceDir / "scala-2.12_2.13")
-      else if (scalaVersion.value.startsWith("2.13"))
+      else if (scalaVersion.value.startsWith("2.12") || scalaVersion.value.startsWith("2.13"))
         Seq(sharedSourceDir / "scala-2.12_2.13")
       else
         Seq()
