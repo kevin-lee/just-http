@@ -3,7 +3,7 @@ package just.http
 import java.net.InetSocketAddress
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
-import just.fp.JustSyntax._
+import just.fp.syntax._
 import just.fp._
 
 import scala.concurrent.duration.FiniteDuration

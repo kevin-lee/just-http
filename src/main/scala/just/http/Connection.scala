@@ -5,7 +5,7 @@ import java.net._
 
 import javax.net.ssl.HttpsURLConnection
 
-import just.fp.JustSyntax._
+import just.fp.syntax._
 
 import Request.Params
 
