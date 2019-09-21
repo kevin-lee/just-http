@@ -6,7 +6,7 @@ import Connection.HttpConnection
 
 import CrossVersion.JavaConverters._
 
-import just.fp.JustSyntax._
+import just.fp.syntax._
 
 /**
   * @author Kevin Lee
