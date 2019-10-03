@@ -1,12 +1,11 @@
 package just.http
 
 import java.net.URLEncoder
+import java.nio.charset.{Charset, StandardCharsets}
 
 import TestServer.serverStartAndResponse
-
 import hedgehog._
 import hedgehog.runner._
-
 import just.http.Request.Params
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -18,20 +17,23 @@ import scala.concurrent.Future
   */
 object HttpSpec extends Properties {
   def tests: List[Test] = List(
-    example("test Http.get", testHttpGet)
-  , example("test Http.get with params", testHttpGetWithParams)
-  , example("test Http.post", testHttpPost)
-  , example("test Http.post with params", testHttpPostWithParams)
-  , example("test Http.put", testHttpPut)
-  , example("test Http.put with params", testHttpPutWithParams)
-  , example("test Http.delete", testHttpDelete)
-  , example("test Http.delete with params", testHttpDeleteWithParams)
-  , property("test Http.head", testHttpHead).withTests(10)
-  , property("test Http.head with params", testHttpHeadWithParams).withTests(10)
+    property("test Http.get", testHttpGet).withTests(5).noShrinking
+  , property("test Http.get with params", testHttpGetWithParams).withTests(5).noShrinking
+  , property("test Http.post", testHttpPost).withTests(5).noShrinking
+  , property("test Http.post with params", testHttpPostWithParams).withTests(5).noShrinking
+  , property("test Http.put", testHttpPut).withTests(5).noShrinking
+  , property("test Http.put with params", testHttpPutWithParams).withTests(5).noShrinking
+  , property("test Http.delete", testHttpDelete).withTests(5).noShrinking
+  , property("test Http.delete with params", testHttpDeleteWithParams).withTests(5).noShrinking
+  , property("test Http.head", testHttpHead).withTests(10).withTests(5).noShrinking
+  , property("test Http.head with params", testHttpHeadWithParams).withTests(5).noShrinking
   )
 
-  def testHttpGet: Result = {
-    val message = "Test response"
+  val utf8: Charset = StandardCharsets.UTF_8
+
+  def testHttpGet: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+  } yield {
     val server = TestServer.newServer(
         8000
       , Map(
@@ -45,7 +47,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+        , (new String(res.body.bytes) ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -53,13 +55,17 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpGetWithParams: Result = {
-    val message = "Test response"
-    val params = Params(List("id" -> "999", "name" -> "Kevin"))
+  def testHttpGetWithParams: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+    params <- Gens.genPair(Gens.genUnicodeStringWithCharset(utf8), Gens.genUnicodeStringWithCharset(utf8))
+        .list(Range.linear(0, 10))
+        .map(Params.apply)
+        .log("params")
+  } yield {
     val query = params.params.map { case (name, value) =>
       s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
     }.mkString("&")
-    val expected = s"$message - $query"
+    val expected = if (query.isEmpty) message else s"$message - $query"
     val server = TestServer.newServer(
         8000
       , Map(
@@ -73,7 +79,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== expected).log(s"body ==== $expected")
+        , (new String(res.body.bytes) ==== expected).log(s"body ==== $expected")
         ))
 
       case Left(error) =>
@@ -81,8 +87,9 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpPost: Result = {
-    val message = "Test response"
+  def testHttpPost: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+  } yield {
     val server = TestServer.newServer(
         8000
       , Map(
@@ -97,7 +104,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+        , (new String(res.body.bytes) ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -105,13 +112,17 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpPostWithParams: Result = {
-    val message = "Test response"
-    val params = Params(List("id" -> "999", "name" -> "Kevin"))
+  def testHttpPostWithParams: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+    params <- Gens.genPair(Gens.genUnicodeStringWithCharset(utf8), Gens.genUnicodeStringWithCharset(utf8))
+      .list(Range.linear(0, 10))
+      .map(Params.apply)
+      .log("params")
+  } yield {
     val query = params.params.map { case (name, value) =>
       s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
     }.mkString("&")
-    val expected = s"$message - $query"
+    val expected = if (query.isEmpty) message else s"$message - $query"
 
     val server = TestServer.newServer(
       8000
@@ -127,7 +138,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== expected)
+        , (new String(res.body.bytes) ==== expected)
             .log(s"body ==== $expected")
       ))
       case Left(error) =>
@@ -136,8 +147,9 @@ object HttpSpec extends Properties {
 
   }
 
-  def testHttpPut: Result = {
-    val message = "Test response"
+  def testHttpPut: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+  } yield {
     val server = TestServer.newServer(
         8000
       , Map(
@@ -152,7 +164,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+        , (new String(res.body.bytes) ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -160,13 +172,16 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpPutWithParams: Result = {
-    val message = "Test response"
-    val params = Params(List("id" -> "999", "name" -> "Kevin"))
+  def testHttpPutWithParams: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+    params <- Gens.genPair(Gens.genUnicodeStringWithCharset(utf8), Gens.genUnicodeStringWithCharset(utf8))
+      .list(Range.linear(0, 10)).log("params")
+      .map(Params.apply)
+  } yield {
     val query = params.params.map { case (name, value) =>
       s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
     }.mkString("&")
-    val expected = s"$message - $query"
+    val expected = if (query.isEmpty) message else s"$message - $query"
 
     val server = TestServer.newServer(
       8000
@@ -182,7 +197,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== expected)
+        , (new String(res.body.bytes) ==== expected)
             .log(s"body ==== $expected")
       ))
       case Left(error) =>
@@ -190,8 +205,9 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpDelete: Result = {
-    val message = "Test response"
+  def testHttpDelete: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+  } yield {
     val server = TestServer.newServer(
         8000
       , Map(
@@ -206,7 +222,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("status ==== 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== message).log(s"body ==== $message")
+        , (new String(res.body.bytes) ==== message).log(s"body ==== $message")
         ))
 
       case Left(error) =>
@@ -214,13 +230,16 @@ object HttpSpec extends Properties {
     }
   }
 
-  def testHttpDeleteWithParams: Result = {
-    val message = "Test response"
-    val params = Params(List("id" -> "999", "name" -> "Kevin"))
+  def testHttpDeleteWithParams: Property = for {
+    message <- Gens.genUnicodeStringWithCharset(utf8).log("message")
+    params <- Gens.genPair(Gens.genUnicodeStringWithCharset(utf8), Gens.genUnicodeStringWithCharset(utf8))
+      .list(Range.linear(0, 10)).log("params")
+      .map(Params.apply)
+  } yield {
     val query = params.params.map { case (name, value) =>
       s"${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
     }.mkString("&")
-    val expected = s"$message - $query"
+    val expected = if (query.isEmpty) message else s"$message - $query"
 
     val server = TestServer.newServer(
       8000
@@ -236,7 +255,7 @@ object HttpSpec extends Properties {
       case Right(res) =>
         Result.all(List(
           (res.status ==== Status(200)).log("Not 200")
-        , (res.body.bytes.map(_.toChar).mkString ==== expected)
+        , (new String(res.body.bytes) ==== expected)
             .log(s"body != $expected")
       ))
       case Left(error) =>

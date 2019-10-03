@@ -47,7 +47,7 @@ object TestServer {
 
   def httpHeadHandler(expectedHeaders: List[(String, List[String])]): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
-      val query = exchange.getRequestURI.getRawQuery
+      val query = exchange.getRequestURI.getQuery
       val headers = exchange.getResponseHeaders
 
       expectedHeaders.foreach { case (k, vs) =>
@@ -61,7 +61,7 @@ object TestServer {
   def httpGetHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
       val out = exchange.getResponseBody
-      val query = exchange.getRequestURI.getRawQuery
+      val query = exchange.getRequestURI.getQuery
       val response = if (query.isEmpty) responseBody else s"$responseBody - $query"
       val responseBytes = response.getBytes("UTF-8")
       exchange.sendResponseHeaders(200, responseBytes.length.toLong)
@@ -72,7 +72,7 @@ object TestServer {
 
   def httpPostHandler(responseBody: String): HttpHandler = new HttpHandler {
     override def handle(exchange: HttpExchange): Unit = {
-//      val query = Option(exchange.getRequestURI.getRawQuery)
+//      val query = Option(exchange.getRequestURI.getQuery)
       val length = exchange.getRequestHeaders.getFirst("Content-length").toInt
       val inputBody =  if (length > 0) {
           val inputBytes = Array.ofDim[Byte](length)
