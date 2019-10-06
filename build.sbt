@@ -15,6 +15,15 @@ lazy val root = (project in file("."))
     Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
   )
   , crossScalaVersions := CrossScalaVersions
+  , resolvers ++= Seq(Deps.hedgehogRepo, Deps.kevinsRepo)
+//  , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp, Deps.argonaut % Test)
+  , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp, Deps.argonaut)
+  , dependencyOverrides ++= crossVersionProps(Seq.empty[ModuleID], SemanticVersion.parseUnsafe(scalaVersion.value)) {
+      case (Major(2), Minor(10)) =>
+        Seq("org.wartremover" %% "wartremover" % "2.3.7", "io.argonaut" %% "argonaut" % "6.2.2")
+      case x =>
+        Seq.empty
+    }
   , unmanagedSourceDirectories in Compile ++= {
       val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/main"
       if (scalaVersion.value.startsWith("2.10") || scalaVersion.value.startsWith("2.11"))
@@ -37,14 +46,6 @@ lazy val root = (project in file("."))
   , fork := true
   , wartremoverErrors in (Compile, compile) ++= commonWarts
   , wartremoverErrors in (Test, compile) ++= commonWarts
-  , resolvers ++= Seq(Deps.hedgehogRepo, Deps.kevinsRepo)
-  , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp)
-  , dependencyOverrides ++= crossVersionProps(Seq.empty[ModuleID], SemanticVersion.parseUnsafe(scalaVersion.value)) {
-      case (Major(2), Minor(10)) =>
-        Seq("org.wartremover" %% "wartremover" % "2.3.7")
-      case x =>
-        Seq.empty
-    }
   , testFrameworks ++= Seq(TestFramework("hedgehog.sbt.Framework"))
 
   /* Bintray { */

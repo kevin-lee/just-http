@@ -42,8 +42,12 @@ object Response {
           }
         }
       case Status(statusCode) if statusCode / 100 === 3 =>
+        // TODO: finish it
+        println(s"${statusCode.toString}")
         ???
       case Status(statusCode) =>
+        // TODO: finish it
+        println(s"${statusCode.toString}")
         ???
 
 
