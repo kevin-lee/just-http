@@ -5,8 +5,11 @@ import java.nio.charset.{Charset, StandardCharsets}
 
 import hedgehog._
 import hedgehog.runner._
+
 import just.http.Gens.ListLength
 import just.http.Request.Params
+
+import just.fp._, syntax._
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -20,6 +23,8 @@ object HttpSpec extends Properties {
   def tests: List[Test] = List(
     example("test Http.get", testHttpGet)
   , property("test Http.get with params", testHttpGetWithParams).withTests(nTimes).noShrinking
+  , property("test Http.getWithHeaders", testHttpGetWithHeaders).withTests(nTimes).noShrinking
+  , property("test Http.getWithHeaders with params", testHttpGetWithHeadersAndParams).withTests(nTimes).noShrinking
   , example("test Http.post", testHttpPost)
   , property("test Http.post with params", testHttpPostWithParams).withTests(nTimes).noShrinking
   , example("test Http.put", testHttpPut)
@@ -58,6 +63,47 @@ object HttpSpec extends Properties {
             (res.status ==== Status(200)).log("status ==== 200")
           , Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params.empty, None))
           ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testHttpGetWithHeaders: Property = for {
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+  } yield {
+    val result = TestUtil.getResponse(
+      Http.getWithHeader("http://web:8000/get", Request.Headers(headers), Params.empty)
+    )
+    result match {
+      case Right(res) =>
+        Result.all(List(
+          (res.status ==== Status(200)).log("status ==== 200")
+        , Results.assertResponse(res.body, Json.Response(Json.Query.empty, Json.Params.empty, Json.Headers(headers).some))
+        ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testHttpGetWithHeadersAndParams: Property = for {
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+    params <- Gens.genUniqueUnicodeStringPairs(5, 10, ListLength((0, 10)))
+      .log("params")
+  } yield {
+    val query = Request.urlEncodeWithUtf8(params)
+    val result = TestUtil.getResponse(
+      Http.getWithHeader("http://web:8000/get", Request.Headers(headers), Params(params))
+    )
+    result match {
+      case Right(res) =>
+        Result.all(List(
+          (res.status ==== Status(200)).log("status ==== 200")
+        , Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params.empty, Json.Headers(headers).some))
+        ))
 
       case Left(error) =>
         Result.failure.log(s"error: ${HttpError.render(error)}")
@@ -178,7 +224,6 @@ object HttpSpec extends Properties {
     }
   }
 
-  @SuppressWarnings(Array("org.wartremover.warts.ToString"))
   def testHttpHeadWithParams: Property = for {
     params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")

@@ -21,6 +21,9 @@ object Gens {
     b <- genB
   } yield (a, b)
 
+  def genAsciiString(min: Int, max: Int): Gen[String] =
+    Gen.string(Gen.ascii, Range.linear(min, max))
+
   def genUnicodeString: Gen[String] =
     Gen.string(Gen.unicodeAll, Range.linear(0, 100))
 
@@ -45,16 +48,32 @@ object Gens {
     , length2: Int
     , listLength: ListLength
     ): Gen[List[(String, String)]] =
-    Gens.genPair(
-        Gens.genUnicodeStringWithCharset(Utf8, 1, length1)
-      , Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
-      )
+    Gens.genUnicodeStringPair(length1, length2)
       .list(Range.linear(listLength.listLength._1, listLength.listLength._2))
       .map(_.zipWithIndex.map { case ((k, v), index) => (s"${k}_${index.toString}", v) })
 
-  def genAlphaNumStringPair: Gen[(String, String)] = for {
-    k <- Gen.string(Gen.alphaNum, Range.linear(1, 10))
-    v <- Gen.string(Gen.alphaNum, Range.linear(1, 20))
+  def genAlphaNumStringPair(length1: Int, length2: Int): Gen[(String, String)] = for {
+    k <- Gen.string(Gen.alphaNum, Range.linear(1, length1))
+    v <- Gen.string(Gen.alphaNum, Range.linear(1, length2))
   } yield (k, v)
+
+  def genUniqueAlphaNumStringPairs(
+      length1: Int
+    , length2: Int
+    , listLength: ListLength
+    ): Gen[List[(String, String)]] =
+    Gens.genAlphaNumStringPair(length1, length2)
+      .list(Range.linear(listLength.listLength._1, listLength.listLength._2))
+      .map(_.zipWithIndex.map { case ((k, v), index) => (s"${k}_${index.toString}", v) })
+
+  def genHeaders(
+      length1: Int
+    , length2: Int
+    , listLength: ListLength
+    ): Gen[List[(String, String)]] =
+    genUniqueAlphaNumStringPairs(length1, length2, listLength)
+    .map(_.map { case (name, value) =>
+      (name.replaceAllLiterally("_", "-"), value)
+    })
 
 }
