@@ -1,5 +1,5 @@
 # just-http
 
-[![Build Status](https://semaphoreci.com/api/v1/kevin-lee/just-http/branches/master/badge.svg)](https://semaphoreci.com/kevin-lee/just-http)
+[![Actions Status](https://github.com/Kevin-Lee/just-http/workflows/Docker%20Image%20CI/badge.svg)](https://github.com/Kevin-Lee/just-http/actions)
 
 Just HTTP Client for Scala
