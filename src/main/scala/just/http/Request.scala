@@ -45,9 +45,18 @@ object Request {
     def empty: Params = Params(List.empty)
   }
 
-  def buildParams(params: Params): String = (for {
-    (name, value) <- params.params
-    encodedName = URLEncoder.encode(name, "UTF-8")
-    encodedValue = URLEncoder.encode(value, "UTF-8")
-  } yield s"$encodedName=$encodedValue").mkString("&")
+  def urlEncodeWithUtf8(keyValuePairs: List[(String, String)]): List[(String, String)] =
+    keyValuePairs.map { case (key, value) =>
+      (
+        URLEncoder.encode(key, "UTF-8")
+      , URLEncoder.encode(value, "UTF-8")
+      )
+    }
+
+  def buildParams(params: Params): String =
+    (for {
+      (encodedName, encodedValue) <- urlEncodeWithUtf8(params.params)
+      if encodedName.nonEmpty
+    } yield s"$encodedName=$encodedValue").mkString("&")
+
 }

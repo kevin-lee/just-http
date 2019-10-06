@@ -94,9 +94,12 @@ object Http extends CrossVersion {
     response <- request(Request(uri, Request.Method.head, Request.Headers.empty), params)
   } yield response
 
-  def get(url: String, params: Params): Either[HttpError, Response] = for {
+  def get(url: String, params: Params): Either[HttpError, Response] =
+    getWithHeader(url, Request.Headers.empty, params)
+
+  def getWithHeader(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
-    response <- request(Request(uri, Request.Method.get, Request.Headers.empty), params)
+    response <- request(Request(uri, Request.Method.get, headers), params)
   } yield response
 
   def post(url: String, params: Params): Either[HttpError, Response] = for {

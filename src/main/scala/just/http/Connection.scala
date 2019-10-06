@@ -85,9 +85,12 @@ object Connection {
   def setMethod(connection: HttpConnection, requestMethod: Request.Method): Unit =
     connection.httpUrlConnection.setRequestMethod(Request.Method.render(requestMethod))
 
-  def setRequestHeaders(connection: HttpConnection, headers: Request.Headers): Unit =
-    headers.headers.foreach { case (name, value) =>
-      connection.httpUrlConnection.setRequestProperty(name, value)
-    }
-
+  def setRequestHeaders(connection: HttpConnection, headers: Request.Headers): Unit = {
+    for {
+      (encodedName, encodedValue) <- headers.headers
+      if encodedName.nonEmpty
+      _ = connection.httpUrlConnection.setRequestProperty(encodedName, encodedValue)
+    } yield ()
+    ()
+  }
 }
