@@ -95,12 +95,13 @@ object Http extends CrossVersion {
   } yield response
 
   def get(url: String, params: Params): Either[HttpError, Response] =
-    getWithHeader(url, Request.Headers.empty, params)
+    getWithHeaders(url, Request.Headers.empty, params)
 
-  def getWithHeader(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] = for {
-    uri <- Connection.uri(url)
-    response <- request(Request(uri, Request.Method.get, headers), params)
-  } yield response
+  def getWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
+    for {
+      uri <- Connection.uri(url)
+      response <- request(Request(uri, Request.Method.get, headers), params)
+    } yield response
 
   def post(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)

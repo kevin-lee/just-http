@@ -74,7 +74,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.getWithHeader("http://web:8000/get", Request.Headers(headers), Params.empty)
+      Http.getWithHeaders("http://web:8000/get", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -96,7 +96,7 @@ object HttpSpec extends Properties {
   } yield {
     val query = Request.urlEncodeWithUtf8(params)
     val result = TestUtil.getResponse(
-      Http.getWithHeader("http://web:8000/get", Request.Headers(headers), Params(params))
+      Http.getWithHeaders("http://web:8000/get", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>
