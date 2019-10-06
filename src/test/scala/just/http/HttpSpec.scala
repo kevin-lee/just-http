@@ -27,6 +27,8 @@ object HttpSpec extends Properties {
   , property("test Http.getWithHeaders with params", testHttpGetWithHeadersAndParams).withTests(nTimes).noShrinking
   , example("test Http.post", testHttpPost)
   , property("test Http.post with params", testHttpPostWithParams).withTests(nTimes).noShrinking
+  , property("test Http.postWithHeaders", testPostWithHeaders).withTests(nTimes).noShrinking
+  , property("test Http.postWithHeaders with params", testPostWithHeadersAndParams).withTests(nTimes).noShrinking
   , example("test Http.put", testHttpPut)
   , property("test Http.put with params", testHttpPutWithParams).withTests(nTimes).noShrinking
   , example("test Http.delete", testHttpDelete)
@@ -142,6 +144,48 @@ object HttpSpec extends Properties {
         Result.failure.log(s"Left(error: ${HttpError.render(error)})")
     }
 
+  }
+
+  def testPostWithHeaders: Property = for {
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+  } yield {
+    val result = TestUtil.getResponse(
+      Http.postWithHeaders("http://web:8000/post", Request.Headers(headers), Params.empty)
+    )
+    result match {
+      case Right(res) =>
+        Result.all(List(
+            (res.status ==== Status(200)).log("status ==== 200")
+          , Results.assertResponse(res.body, Json.Response(Json.Query.empty, Json.Params.empty, Json.Headers(headers).some))
+          ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testPostWithHeadersAndParams: Property = for {
+    query <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
+      .log("query")
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
+      .log("params")
+  } yield {
+    val result = TestUtil.getResponse(
+      Http.postWithHeaders(s"http://web:8000/post${toQueryString(query)}", Request.Headers(headers), Params(params))
+    )
+    result match {
+      case Right(res) =>
+        Result.all(List(
+            (res.status ==== Status(200)).log("status ==== 200")
+          , Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params), Json.Headers(headers).some))
+          ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
   }
 
   def testHttpPut: Result = {
