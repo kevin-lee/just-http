@@ -50,9 +50,7 @@ object HttpSpec extends Properties {
     params <- Gens.genUniqueUnicodeStringPairs(5, 10, ListLength((0, 10)))
         .log("params")
   } yield {
-    val query = params.map { case (name, value) =>
-      (URLEncoder.encode(name, "UTF-8"), URLEncoder.encode(value, "UTF-8"))
-    }
+    val query = Request.urlEncodeWithUtf8(params)
     val result = TestUtil.getResponse(Http.get("http://web:8000/get", Params(params)))
     result match {
       case Right(res) =>
@@ -203,8 +201,8 @@ object HttpSpec extends Properties {
     val queryString = (for {
       (name, value) <- query
       if name.nonEmpty
-      encodedName = URLEncoder.encode(name, "UTF-8")
-      encodedValue = URLEncoder.encode(value, "UTF-8")
+      encodedName = URLEncoder.encode(name, "UTF-8").replaceAllLiterally("+", "%20")
+      encodedValue = URLEncoder.encode(value, "UTF-8").replaceAllLiterally("+", "%20")
     } yield s"$encodedName=$encodedValue").mkString("&")
     if (queryString.isEmpty) "" else s"?$queryString"
   }
