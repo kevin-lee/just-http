@@ -35,7 +35,7 @@ object Response {
                 (k, v.asScala.toList)
               }
             Response(
-                status
+              status
               , Response.Headers(headers)
               , Body(output.toByteArray)
             ).right
@@ -43,11 +43,23 @@ object Response {
         }
       case Status(statusCode) if statusCode / 100 === 3 =>
         // TODO: finish it
-        println(s"${statusCode.toString}")
+        println(
+          s"""${statusCode.toString}
+             |""".stripMargin)
         ???
       case Status(statusCode) =>
         // TODO: finish it
-        println(s"${statusCode.toString}")
+
+        val error = IoUtil.tryWith(httpUrlConnection.getErrorStream) { input =>
+          IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
+            IoUtil.transfer(8192, input, output)
+            new String(output.toByteArray)
+          }
+        }
+        println(
+          s"""${statusCode.toString}
+             |error: $error
+             |""".stripMargin)
         ???
 
 

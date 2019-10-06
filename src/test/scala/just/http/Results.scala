@@ -1,7 +1,6 @@
 package just.http
 
 import hedgehog._
-import just.http.Json.Headers
 
 /**
  * @author Kevin Lee
@@ -21,11 +20,7 @@ object Results {
             Result.all(List(
                 querySorted ==== expectedQuerySorted
               , paramsSorted ==== expectedParamsSorted
-              , Result.assert(expectedHeaders.headers.forall(
-                expectedHeader =>
-                  maybeHeaders.exists((_: Headers).headers.contains(expectedHeader))
-              )
-              )
+              , assertIfHeadersAreContained(maybeHeaders, expectedHeaders)
 
             ))
           case Json.Response(expectedQuery, expectedParams, None) =>
@@ -40,5 +35,26 @@ object Results {
 
   def assertHeaderNonEmpty(actual: Response): Result =
       Result.assert(actual.headers.headers.nonEmpty).log("headers are empty")
+
+  @SuppressWarnings(Array("org.wartremover.warts.ToString"))
+  def assertIfHeadersAreContained(actual: Option[Json.Headers], expected: Json.Headers): Result =
+    (actual, expected) match {
+      case (None, Json.Headers(Nil)) =>
+        Result.success
+      case (None, Json.Headers(_ :: _)) =>
+        Result.failure.log("Expected headers not found")
+        .log(s"actual: ${actual.toString}")
+        .log(s"expected: ${expected.toString}")
+      case (Some(actualHeaders), expected) =>
+        val actualHeadersWithLowerCaseKeys = actualHeaders.headers.map(x => (x._1.toLowerCase, x._2))
+        val expectedHeadersWithLowerCaseKeys = expected.headers.map(x => (x._1.toLowerCase, x._2))
+        Result.diffNamed(
+            "actual should contain all expected headers"
+          , actualHeadersWithLowerCaseKeys
+          , expectedHeadersWithLowerCaseKeys
+          )((actual, expected) =>
+            expected.forall(header => actual.contains(header))
+          )
+    }
 
 }
