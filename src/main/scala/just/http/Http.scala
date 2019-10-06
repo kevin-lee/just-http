@@ -112,10 +112,14 @@ object Http extends CrossVersion {
       response <- request(Request(uri, Request.Method.post, headers), params)
     } yield response
 
-  def put(url: String, params: Params): Either[HttpError, Response] = for {
-    uri <- Connection.uri(url)
-    response <- request(Request(uri, Request.Method.put, Request.Headers.empty), params)
-  } yield response
+  def put(url: String, params: Params): Either[HttpError, Response] =
+    putWithHeaders(url, Request.Headers.empty, params)
+
+  def putWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
+    for {
+      uri <- Connection.uri(url)
+      response <- request(Request(uri, Request.Method.put, headers), params)
+    } yield response
 
   def delete(url: String, params: Params): Either[HttpError, Response] = for {
     uri <- Connection.uri(url)
