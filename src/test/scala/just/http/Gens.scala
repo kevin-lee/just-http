@@ -14,6 +14,8 @@ object Gens {
 
   val Utf8: Charset = StandardCharsets.UTF_8
 
+  final case class ListLength(listLength: (Int, Int)) extends AnyVal
+
   def genPair[A, B](genA: Gen[A], genB: Gen[B]): Gen[(A, B)] = for {
     a <- genA
     b <- genB
@@ -37,6 +39,18 @@ object Gens {
         Gens.genUnicodeStringWithCharset(Utf8, 1, length1)
       , Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
       )
+
+  def genUniqueUnicodeStringPairs(
+      length1: Int
+    , length2: Int
+    , listLength: ListLength
+    ): Gen[List[(String, String)]] =
+    Gens.genPair(
+        Gens.genUnicodeStringWithCharset(Utf8, 1, length1)
+      , Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
+      )
+      .list(Range.linear(listLength.listLength._1, listLength.listLength._2))
+      .map(_.zipWithIndex.map { case ((k, v), index) => (s"${k}_${index.toString}", v) })
 
   def genAlphaNumStringPair: Gen[(String, String)] = for {
     k <- Gen.string(Gen.alphaNum, Range.linear(1, 10))

@@ -5,7 +5,7 @@ import java.nio.charset.{Charset, StandardCharsets}
 
 import hedgehog._
 import hedgehog.runner._
-
+import just.http.Gens.ListLength
 import just.http.Request.Params
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -47,8 +47,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpGetWithParams: Property = for {
-    params <- Gens.genUnicodeStringPair(5, 10)
-        .list(Range.linear(0, 10))
+    params <- Gens.genUniqueUnicodeStringPairs(5, 10, ListLength((0, 10)))
         .log("params")
   } yield {
     val query = params.map { case (name, value) =>
@@ -83,11 +82,9 @@ object HttpSpec extends Properties {
   }
 
   def testHttpPostWithParams: Property = for {
-    query <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    query <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("query")
-    params <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.post(s"http://web:8000/post${toQueryString(query)}", Params(params)))
@@ -118,11 +115,9 @@ object HttpSpec extends Properties {
   }
 
   def testHttpPutWithParams: Property = for {
-    query <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    query <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("query")
-    params <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")
   } yield {
 
@@ -153,11 +148,9 @@ object HttpSpec extends Properties {
   }
 
   def testHttpDeleteWithParams: Property = for {
-    query <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    query <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("query")
-    params <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.delete(s"http://web:8000/delete${toQueryString(query)}", Params(params)))
@@ -171,7 +164,6 @@ object HttpSpec extends Properties {
         Result.failure.log(s"Left(error: ${HttpError.render(error)})")
     }
   }
-
 
   def testHttpHead: Result = {
     val result = TestUtil.getResponse(Http.head("http://web:8000/get", Params.empty))
@@ -190,8 +182,7 @@ object HttpSpec extends Properties {
 
   @SuppressWarnings(Array("org.wartremover.warts.ToString"))
   def testHttpHeadWithParams: Property = for {
-    params <- Gens.genUnicodeStringPair(10, 20)
-      .list(Range.linear(0, 10))
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.head(s"http://web:8000/get", Params(params)))
