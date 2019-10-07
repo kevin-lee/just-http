@@ -49,14 +49,15 @@ object Response {
         ???
       case Status(statusCode) =>
         // TODO: finish it
-
-        val error = IoUtil.tryWith(httpUrlConnection.getErrorStream) { input =>
-          IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
-            Option(input)
-              .foreach(is => IoUtil.transfer(8192, is, output))
-            new String(output.toByteArray)
+        val error = Option(httpUrlConnection.getErrorStream)
+          .fold("") {
+            IoUtil.tryWith(_) { input =>
+              IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
+                IoUtil.transfer(8192, input, output)
+                new String(output.toByteArray)
+              }
+            }
           }
-        }
         println(
           s"""${statusCode.toString}
              |error: $error
