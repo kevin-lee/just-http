@@ -13,60 +13,51 @@ import Request.Params
 object Http extends CrossVersion {
 
   def request(request: Request, params: Params): Either[HttpError, Response] = request match {
-    case Request(uri, Request.Method.Get, headers) =>
+    case Request(uri, method@(Request.Method.Get | Request.Method.Head), headers) =>
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection <- Connection.toHttpConnection(uriWithParams)
-        _ = Connection.setMethod(connection, Request.Method.get)
+        _ = Connection.setMethod(connection, method)
         _ = Connection.setRequestHeaders(connection, headers)
         response <- Response.fromConnection(connection)
       } yield response
 
     case Request(uri, Request.Method.Post, headers) =>
-      processPostOrPut(uri, PostOrPut.post, params, headers)
+      processNonGetMethod(uri, NonGetMethod.post, params, headers)
 
     case Request(uri, Request.Method.Put, headers) =>
-      processPostOrPut(uri, PostOrPut.put, params, headers)
+      processNonGetMethod(uri, NonGetMethod.put, params, headers)
 
     case Request(uri, Request.Method.Delete, headers) =>
-      processPostOrPut(uri, PostOrPut.delete, params, headers)
-
-    case Request(uri, Request.Method.Head, headers) =>
-      for {
-        uriWithParams <- Connection.uriWithParams(uri, params)
-        connection <- Connection.toHttpConnection(uriWithParams)
-        _ = Connection.setMethod(connection, Request.Method.head)
-        _ = Connection.setRequestHeaders(connection, headers)
-        response <- Response.fromConnection(connection)
-      } yield response
+      processNonGetMethod(uri, NonGetMethod.delete, params, headers)
   }
 
-  private[this] sealed trait PostOrPut
+  private[this] sealed trait NonGetMethod
 
-  private[this] object PostOrPut {
-    final case object Post extends PostOrPut
-    final case object Put extends PostOrPut
-    final case object Delete extends PostOrPut
+  private[this] object NonGetMethod {
+    final case object Post extends NonGetMethod
+    final case object Put extends NonGetMethod
+    final case object Delete extends NonGetMethod
 
-    def post: PostOrPut = Post
-    def put: PostOrPut = Put
-    def delete: PostOrPut = Delete
+    def post: NonGetMethod = Post
+    def put: NonGetMethod = Put
+    def delete: NonGetMethod = Delete
 
-    def toRequestMethod(postOrPut: PostOrPut): Request.Method = postOrPut match {
-      case PostOrPut.Post => Request.Method.Post
-      case PostOrPut.Put => Request.Method.Put
-      case PostOrPut.Delete => Request.Method.Delete
+    def toRequestMethod(postOrPut: NonGetMethod): Request.Method = postOrPut match {
+      case NonGetMethod.Post => Request.Method.post
+      case NonGetMethod.Put => Request.Method.put
+      case NonGetMethod.Delete => Request.Method.delete
     }
   }
 
-  private def processPostOrPut(
+  private def processNonGetMethod(
     uri: URI
-  , method: PostOrPut
+  , method: NonGetMethod
   , params: Params
   , headers: Request.Headers
   ): Either[HttpError, Response] =
     Connection.toHttpConnection(uri).flatMap { connection =>
-      Connection.setMethod(connection, PostOrPut.toRequestMethod(method))
+      Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
       val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
       val length = byteParams.length
       Connection.setRequestHeaders(
