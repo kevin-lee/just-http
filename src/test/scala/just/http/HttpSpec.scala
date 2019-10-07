@@ -39,6 +39,8 @@ object HttpSpec extends Properties {
   , property("test Http.deleteWithHeaders with params", testHttpDeleteWithHeadersAndParams).withTests(nTimes).noShrinking
   , example("test Http.head", testHttpHead)
   , property("test Http.head with params", testHttpHeadWithParams).withTests(nTimes).noShrinking
+  , property("test Http.headWithHeaders", testHttpHeadWithHeaders).withTests(nTimes).noShrinking
+  , property("test Http.headWithHeaders with params", testHttpHeadWithHeadersAndParams).withTests(nTimes).noShrinking
   )
 
   val utf8: Charset = StandardCharsets.UTF_8
@@ -368,6 +370,43 @@ object HttpSpec extends Properties {
           , Result.assert(res.body.bytes.isEmpty)
           , Results.assertHeaderNonEmpty(res)
           ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.ToString"))
+  def testHttpHeadWithHeaders: Property = for {
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+  } yield {
+    val result = TestUtil.getResponse(
+      Http.headWithHeaders("http://web:8000/get", Request.Headers(headers), Params.empty)
+    )
+    result match {
+      case Right(res) =>
+        (res.status ==== Status(200)).log("status ==== 200")
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testHttpHeadWithHeadersAndParams: Property = for {
+    query <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
+      .log("query")
+    headers <- Gens.genHeaders(10, 20, ListLength((0, 10)))
+      .log("headers")
+    params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
+      .log("params")
+  } yield {
+    val result = TestUtil.getResponse(
+      Http.headWithHeaders(s"http://web:8000/get${toQueryString(query)}", Request.Headers(headers), Params(params))
+    )
+    result match {
+      case Right(res) =>
+        (res.status ==== Status(200)).log("status ==== 200")
 
       case Left(error) =>
         Result.failure.log(s"error: ${HttpError.render(error)}")
