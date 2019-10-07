@@ -52,7 +52,8 @@ object Response {
 
         val error = IoUtil.tryWith(httpUrlConnection.getErrorStream) { input =>
           IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
-            IoUtil.transfer(8192, input, output)
+            Option(input)
+              .foreach(is => IoUtil.transfer(8192, is, output))
             new String(output.toByteArray)
           }
         }
