@@ -20,6 +20,8 @@ import scala.concurrent.ExecutionContext.Implicits.global
 object HttpSpec extends Properties {
   val nTimes: Int = 100
 
+  val hostname: String = sys.env.getOrElse("TEST_HOSTNAME", "localhost")
+
   def tests: List[Test] = List(
     example("test Http.get", testHttpGet)
   , property("test Http.get with params", testHttpGetWithParams).withTests(nTimes).noShrinking
@@ -46,7 +48,7 @@ object HttpSpec extends Properties {
   val utf8: Charset = StandardCharsets.UTF_8
 
   def testHttpGet: Result = {
-    val result = TestUtil.getResponse(Http.get("http://web:8000/get", Params.empty))
+    val result = TestUtil.getResponse(Http.get(s"http://$hostname:8000/get", Params.empty))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -64,7 +66,7 @@ object HttpSpec extends Properties {
         .log("params")
   } yield {
     val query = Request.urlEncodeWithUtf8(params)
-    val result = TestUtil.getResponse(Http.get("http://web:8000/get", Params(params)))
+    val result = TestUtil.getResponse(Http.get(s"http://$hostname:8000/get", Params(params)))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -82,7 +84,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.getWithHeaders("http://web:8000/get", Request.Headers(headers), Params.empty)
+      Http.getWithHeaders(s"http://$hostname:8000/get", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -104,7 +106,7 @@ object HttpSpec extends Properties {
   } yield {
     val query = Request.urlEncodeWithUtf8(params)
     val result = TestUtil.getResponse(
-      Http.getWithHeaders("http://web:8000/get", Request.Headers(headers), Params(params))
+      Http.getWithHeaders(s"http://$hostname:8000/get", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>
@@ -119,7 +121,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpPost: Result = {
-    val result = TestUtil.getResponse(Http.post("http://web:8000/post", Params.empty))
+    val result = TestUtil.getResponse(Http.post(s"http://$hostname:8000/post", Params.empty))
 
     result match {
       case Right(res) =>
@@ -139,7 +141,7 @@ object HttpSpec extends Properties {
     params <- Gens.genUniqueUnicodeStringPairs(10, 20, ListLength((0, 10)))
       .log("params")
   } yield {
-    val result = TestUtil.getResponse(Http.post(s"http://web:8000/post${toQueryString(query)}", Params(params)))
+    val result = TestUtil.getResponse(Http.post(s"http://$hostname:8000/post${toQueryString(query)}", Params(params)))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -157,7 +159,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.postWithHeaders("http://web:8000/post", Request.Headers(headers), Params.empty)
+      Http.postWithHeaders(s"http://$hostname:8000/post", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -180,7 +182,7 @@ object HttpSpec extends Properties {
       .log("params")
   } yield {
     val result = TestUtil.getResponse(
-      Http.postWithHeaders(s"http://web:8000/post${toQueryString(query)}", Request.Headers(headers), Params(params))
+      Http.postWithHeaders(s"http://$hostname:8000/post${toQueryString(query)}", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>
@@ -195,7 +197,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpPut: Result = {
-    val result = TestUtil.getResponse(Http.put("http://web:8000/put", Params.empty))
+    val result = TestUtil.getResponse(Http.put(s"http://$hostname:8000/put", Params.empty))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -215,7 +217,7 @@ object HttpSpec extends Properties {
       .log("params")
   } yield {
 
-    val result = TestUtil.getResponse(Http.put(s"http://web:8000/put${toQueryString(query)}", Params(params)))
+    val result = TestUtil.getResponse(Http.put(s"http://$hostname:8000/put${toQueryString(query)}", Params(params)))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -232,7 +234,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.putWithHeaders("http://web:8000/put", Request.Headers(headers), Params.empty)
+      Http.putWithHeaders(s"http://$hostname:8000/put", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -255,7 +257,7 @@ object HttpSpec extends Properties {
       .log("params")
   } yield {
     val result = TestUtil.getResponse(
-      Http.putWithHeaders(s"http://web:8000/put${toQueryString(query)}", Request.Headers(headers), Params(params))
+      Http.putWithHeaders(s"http://$hostname:8000/put${toQueryString(query)}", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>
@@ -270,7 +272,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpDelete: Result = {
-    val result = TestUtil.getResponse(Http.delete("http://web:8000/delete", Params.empty))
+    val result = TestUtil.getResponse(Http.delete(s"http://$hostname:8000/delete", Params.empty))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -289,7 +291,7 @@ object HttpSpec extends Properties {
     params <- Gens.genUniqueUnicodeStringPairs(10, 10, ListLength((0, 10)))
       .log("params")
   } yield {
-    val result = TestUtil.getResponse(Http.delete(s"http://web:8000/delete${toQueryString(query)}", Params(params)))
+    val result = TestUtil.getResponse(Http.delete(s"http://$hostname:8000/delete${toQueryString(query)}", Params(params)))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -306,7 +308,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.deleteWithHeaders("http://web:8000/delete", Request.Headers(headers), Params.empty)
+      Http.deleteWithHeaders(s"http://$hostname:8000/delete", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -329,7 +331,7 @@ object HttpSpec extends Properties {
       .log("params")
   } yield {
     val result = TestUtil.getResponse(
-      Http.deleteWithHeaders(s"http://web:8000/delete${toQueryString(query)}", Request.Headers(headers), Params(params))
+      Http.deleteWithHeaders(s"http://$hostname:8000/delete${toQueryString(query)}", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>
@@ -344,7 +346,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpHead: Result = {
-    val result = TestUtil.getResponse(Http.head("http://web:8000/get", Params.empty))
+    val result = TestUtil.getResponse(Http.head(s"http://$hostname:8000/get", Params.empty))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -362,7 +364,7 @@ object HttpSpec extends Properties {
     params <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 10)))
       .log("params")
   } yield {
-    val result = TestUtil.getResponse(Http.head(s"http://web:8000/get", Params(params)))
+    val result = TestUtil.getResponse(Http.head(s"http://$hostname:8000/get", Params(params)))
     result match {
       case Right(res) =>
         Result.all(List(
@@ -381,7 +383,7 @@ object HttpSpec extends Properties {
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
-      Http.headWithHeaders("http://web:8000/get", Request.Headers(headers), Params.empty)
+      Http.headWithHeaders(s"http://$hostname:8000/get", Request.Headers(headers), Params.empty)
     )
     result match {
       case Right(res) =>
@@ -401,7 +403,7 @@ object HttpSpec extends Properties {
       .log("params")
   } yield {
     val result = TestUtil.getResponse(
-      Http.headWithHeaders(s"http://web:8000/get${toQueryString(query)}", Request.Headers(headers), Params(params))
+      Http.headWithHeaders(s"http://$hostname:8000/get${toQueryString(query)}", Request.Headers(headers), Params(params))
     )
     result match {
       case Right(res) =>

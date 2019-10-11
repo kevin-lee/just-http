@@ -12,7 +12,6 @@ else
   echo "Build projects (Simple)"
   echo "--------------------------------------------"
   echo ""
-  cd /app
   CURRENT_BRANCH_NAME="${GITHUB_REF#refs/heads/}"
   if [[ "$CURRENT_BRANCH_NAME" == "master" || "$CURRENT_BRANCH_NAME" == "release" ]]
   then
