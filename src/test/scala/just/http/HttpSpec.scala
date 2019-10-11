@@ -361,7 +361,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpHeadWithParams: Property = for {
-    params <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 10)))
+    params <- Gens.genUniqueUnicodeStringPairs(5, 5, ListLength((0, 10)))
       .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.head(s"http://$hostname:8000/get", Params(params)))
