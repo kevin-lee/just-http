@@ -80,7 +80,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpGetWithHeaders: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
@@ -99,7 +99,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpGetWithHeadersAndParams: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
     params <- Gens.genUniqueUnicodeStringPairs(5, 10, ListLength((0, 10)))
       .log("params")
@@ -155,7 +155,7 @@ object HttpSpec extends Properties {
   }
 
   def testPostWithHeaders: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
@@ -176,7 +176,7 @@ object HttpSpec extends Properties {
   def testPostWithHeadersAndParams: Property = for {
     query <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 5)))
       .log("query")
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
     params <- Gens.genUniqueUnicodeStringPairs(10, 10, ListLength((0, 10)))
       .log("params")
@@ -230,7 +230,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpPutWithHeaders: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
@@ -251,7 +251,7 @@ object HttpSpec extends Properties {
   def testHttpPutWithHeadersAndParams: Property = for {
     query <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 5)))
       .log("query")
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
     params <- Gens.genUniqueUnicodeStringPairs(10, 10, ListLength((0, 10)))
       .log("params")
@@ -304,7 +304,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpDeleteWithHeaders: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
@@ -325,7 +325,7 @@ object HttpSpec extends Properties {
   def testHttpDeleteWithHeadersAndParams: Property = for {
     query <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 5)))
       .log("query")
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
     params <- Gens.genUniqueUnicodeStringPairs(10, 10, ListLength((0, 10)))
       .log("params")
@@ -379,7 +379,7 @@ object HttpSpec extends Properties {
   }
 
   def testHttpHeadWithHeaders: Property = for {
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
   } yield {
     val result = TestUtil.getResponse(
@@ -397,7 +397,7 @@ object HttpSpec extends Properties {
   def testHttpHeadWithHeadersAndParams: Property = for {
     query <- Gens.genUniqueUnicodeStringPairs(8, 10, ListLength((0, 5)))
       .log("query")
-    headers <- Gens.genHeaders(10, 10, ListLength((0, 10)))
+    headers <- Gens.genHeaders(5, 5, ListLength((0, 10)))
       .log("headers")
     params <- Gens.genUniqueUnicodeStringPairs(10, 10, ListLength((0, 5)))
       .log("params")
