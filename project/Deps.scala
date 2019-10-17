@@ -1,19 +1,20 @@
 import sbt._
 
 object Deps {
-  val hedgehogVersion = "d0d76f6df378614294d4c78be440a558e9bd3e85"
+
+  val hedgehogVersion = "6dba7c9ba065e423000e9aa2b6981ce3d70b74cb"
   val hedgehogRepo: MavenRepository =
-      "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
+    "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
 
   val hedgehogLibs: Seq[ModuleID] = Seq(
       "hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
     , "hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
     , "hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
-  )
+    )
 
-  val kevinsRepo: Resolver = "Kevin's Repo" at "https://dl.bintray.com/kevinlee/maven"
+  val kevinsRepo: Resolver = "Just Repo" at "https://dl.bintray.com/kevinlee/maven"
 
-  val justFp: ModuleID = "kevinlee" %% "just-fp" % "1.2.0"
+  val justFp: ModuleID = "kevinlee" %% "just-fp" % "1.3.1"
 
   val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
 
