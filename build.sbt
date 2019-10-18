@@ -15,7 +15,7 @@ lazy val root = (project in file("."))
       Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
     )
   , crossScalaVersions := CrossScalaVersions
-  , resolvers ++= Seq(Deps.hedgehogRepo, Deps.kevinsRepo)
+  , resolvers ++= Seq(Deps.hedgehogRepo)
   , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp, Deps.argonaut % Test)
   , dependencyOverrides ++=
       crossVersionProps(Seq.empty, SemanticVersion.parseUnsafe(scalaVersion.value)) {

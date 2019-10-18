@@ -12,9 +12,7 @@ object Deps {
     , "hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
     )
 
-  val kevinsRepo: Resolver = "Just Repo" at "https://dl.bintray.com/kevinlee/maven"
-
-  val justFp: ModuleID = "kevinlee" %% "just-fp" % "1.3.1"
+  val justFp: ModuleID = "io.kevinlee" %% "just-fp" % "1.3.4"
 
   val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
 
