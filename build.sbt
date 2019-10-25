@@ -5,15 +5,21 @@ import org.scoverage.coveralls.Imports.CoverallsKeys._
 
 ThisBuild / scalaVersion     := ProjectScalaVersion
 ThisBuild / version          := ProjectVersion
-ThisBuild / organization     := "kevinlee"
+ThisBuild / organization     := "io.kevinlee"
+ThisBuild / developers   := List(
+    Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
+  )
+ThisBuild / homepage := Some(url("https://github.com/Kevin-Lee/just-http"))
+ThisBuild / scmInfo :=
+  Some(ScmInfo(
+    url("https://github.com/Kevin-Lee/just-http")
+  , "git@github.com:Kevin-Lee/just-http.git"
+  ))
 
-lazy val root = (project in file("."))
+lazy val justHttp = (project in file("."))
   .settings(
     name := "just-http"
   , description  := "Just HTTP Client for Scala"
-  , developers   := List(
-      Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
-    )
   , crossScalaVersions := CrossScalaVersions
   , resolvers ++= Seq(Deps.hedgehogRepo)
   , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp, Deps.argonaut % Test)
