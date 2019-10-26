@@ -14,9 +14,8 @@ else
   echo "--------------------------------------------"
   echo ""
   cd /app
-  CURRENT_BRANCH_NAME="${GITHUB_REF#refs/heads/}"
-  export CI_BRANCH=$CURRENT_BRANCH_NAME
-  if [[ "$CURRENT_BRANCH_NAME" == "master" || "$CURRENT_BRANCH_NAME" == "release" ]]
+  export CI_BRANCH="${GITHUB_REF#refs/heads/}"
+  if [[ "$CI_BRANCH" == "master" || "$CI_BRANCH" == "release" ]]
   then
     sbt -J-Xmx2048m "; ++ ${SCALA_VERSION}!; clean; coverage; test; coverageReport; coverageAggregate"
     sbt -J-Xmx2048m "; ++ ${SCALA_VERSION}!; coveralls"
