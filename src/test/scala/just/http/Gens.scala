@@ -24,15 +24,15 @@ object Gens {
   def genAsciiString(min: Int, max: Int): Gen[String] =
     Gen.string(Gen.ascii, Range.linear(min, max))
 
-  def genUnicodeString: Gen[String] =
-    Gen.string(Gen.unicodeAll, Range.linear(0, 100))
+  def genUnicodeString(min: Int, max: Int): Gen[String] =
+    Gen.string(Gen.unicodeAll, Range.linear(min, max))
 
   def genUnicodeStringWithCharset(charset: Charset, min: Int, max: Int): Gen[String] =
     Gen.string(Gen.unicodeAll, Range.linear(min, max)).map(s => new String(s.getBytes(charset)))
 
   def genDifferentStringPair: Gen[(String, String)] = for {
-    x <- genUnicodeString
-    y <- genUnicodeString.map(z => if (x === z) "a" + z else z)
+    x <- genUnicodeString(0, 100)
+    y <- genUnicodeString(0, 100).map(z => if (x === z) "a" + z else z)
   } yield {
     (x, y)
   }
