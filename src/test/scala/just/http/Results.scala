@@ -1,5 +1,6 @@
 package just.http
 
+import argonaut.DecodeJson
 import hedgehog._
 
 /**
@@ -28,6 +29,15 @@ object Results {
             val expectedParamsSorted = expectedParams.params.sorted
             (querySorted ==== expectedQuerySorted).log(s"bodyString:\n${bodyString}") and (paramsSorted ==== expectedParamsSorted).log(s"bodyString:\n${bodyString}")
         }
+      case Left(error) =>
+        Result.failure.log(error)
+    }
+  }
+
+  def assertResponseA[A](actual: Body, expected: A)(decoder: DecodeJson[A]): Result = {
+    Json.decodeBody(actual, decoder) match {
+      case Right(a) =>
+        a ==== expected
       case Left(error) =>
         Result.failure.log(error)
     }

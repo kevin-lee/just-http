@@ -27,6 +27,7 @@ object HttpSpec extends Properties {
   , property("test Http.get with params", testHttpGetWithParams).withTests(nTimes).noShrinking
   , property("test Http.getWithHeaders", testHttpGetWithHeaders).withTests(nTimes).noShrinking
   , property("test Http.getWithHeaders with params", testHttpGetWithHeadersAndParams).withTests(nTimes).noShrinking
+  , property("test Http.get with basic auth", testHttpGetWithBasicAuth).withTests(nTimes).noShrinking
   , example("test Http.post", testHttpPost)
   , property("test Http.post with params", testHttpPostWithParams).withTests(nTimes).noShrinking
   , property("test Http.postWithHeaders", testPostWithHeaders).withTests(nTimes).noShrinking
@@ -118,6 +119,31 @@ object HttpSpec extends Properties {
       case Left(error) =>
         Result.failure.log(s"error: ${HttpError.render(error)}")
     }
+  }
+
+  def testHttpGetWithBasicAuth: Property = for {
+    username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
+    password <- Gen.string(Gen.alphaNum, Range.linear(6, 26)).log("password")
+  } yield {
+    val url = s"http://$hostname:8000/basic-auth/$username/$password"
+
+    (for {
+      request <- Request.get(url)
+      requestWithAuth =  Request.withAuth(request, Auth.toBasic(username, password))
+      result <- TestUtil.getResponse(
+        Http.request(requestWithAuth, Params.empty)
+      )
+    } yield result) match {
+      case Right(res) =>
+        Result.all(List(
+            (res.status ==== Status(200)).log("status ==== 200")
+          , Results.assertResponseA(res.body, Json.Auth(true, username))(Json.authDecoder)
+        ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+
   }
 
   def testHttpPost: Result = {

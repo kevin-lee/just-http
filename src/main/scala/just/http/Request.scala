@@ -2,6 +2,8 @@ package just.http
 
 import java.net.{URI, URLEncoder}
 
+import just.fp.compat.EitherCompat
+
 /**
   * @author Kevin Lee
   * @since 2019-04-17
@@ -9,6 +11,12 @@ import java.net.{URI, URLEncoder}
 final case class Request(uri: URI, method: Request.Method, headers: Request.Headers)
 
 object Request {
+
+  def get(url: String): Either[HttpError, Request] =
+    EitherCompat.map(Connection.uri(url))(uri => Request(uri, Method.get, Headers.empty))
+
+  def withAuth(request: Request, auth: Auth): Request =
+    request.copy(headers = Headers.add(request.headers, Auth.toHeader(auth)))
 
   sealed trait Method
 
@@ -37,7 +45,11 @@ object Request {
   final case class Headers(headers: List[(String, String)])
 
   object Headers {
+
     def empty: Headers = Headers(List.empty)
+
+    def add(headers: Headers, header: (String, String)): Headers =
+      headers.copy(header :: headers.headers)
   }
 
   final case class Params(params: List[(String, String)]) extends AnyVal
