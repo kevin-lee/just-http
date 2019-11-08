@@ -1,6 +1,6 @@
 package just.http
 
-import java.io.DataOutputStream
+import java.io.{DataOutputStream, InputStream}
 import java.net.URI
 import java.nio.charset.StandardCharsets
 
@@ -19,7 +19,7 @@ object Http extends CrossVersion {
         connection <- Connection.toHttpConnection(uriWithParams)
         _ = Connection.setMethod(connection, method)
         _ = Connection.setRequestHeaders(connection, headers)
-        response <- Response.fromConnection(connection)
+        response <- Response.fromConnectionToResponse(connection)
       } yield response
 
     case Request(uri, Request.Method.Post, headers) =>
@@ -56,6 +56,15 @@ object Http extends CrossVersion {
   , params: Params
   , headers: Request.Headers
   ): Either[HttpError, Response] =
+    processNonGetMethodWithResponseHandler(uri, method, params, headers)(Response.toResponse)
+
+  private def processNonGetMethodWithResponseHandler[A](
+    uri: URI
+  , method: NonGetMethod
+  , params: Params
+  , headers: Request.Headers)(
+    responseHandler: (Status, Response.Headers, InputStream) => A
+  ): Either[HttpError, A] =
     Connection.toHttpConnection(uri).flatMap { connection =>
       Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
       val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
@@ -77,7 +86,7 @@ object Http extends CrossVersion {
           outputStream.write(byteParams)
           outputStream.flush()
       }
-      Response.fromConnection(connection)
+      Response.fromConnection(connection)(responseHandler)
     }
 
   def head(url: String, params: Params): Either[HttpError, Response] =
