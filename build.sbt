@@ -1,7 +1,29 @@
 import ProjectInfo._
 import kevinlee.sbt.SbtCommon.crossVersionProps
-import kevinlee.semver.{Major, Minor, SemanticVersion}
+import just.semver.SemVer
+import SemVer.{Major, Minor}
 import org.scoverage.coveralls.Imports.CoverallsKeys._
+
+val ProjectScalaVersion: String = "2.13.1"
+val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.10", ProjectScalaVersion)
+
+val hedgehogVersion = "6dba7c9ba065e423000e9aa2b6981ce3d70b74cb"
+val hedgehogRepo: MavenRepository =
+  "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
+
+val hedgehogLibs: Seq[ModuleID] = Seq(
+  "hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
+  , "hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
+  , "hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
+)
+
+val justFp: ModuleID = "io.kevinlee" %% "just-fp" % "1.3.4"
+
+val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
+
+val wartRemover: ModuleID = "org.wartremover" % "sbt-wartremover" % "2.2.1"
+
+val scoverage: ModuleID = "org.scoverage" % "sbt-scoverage" % "1.5.1"
 
 ThisBuild / scalaVersion     := ProjectScalaVersion
 ThisBuild / version          := ProjectVersion
@@ -21,10 +43,10 @@ lazy val justHttp = (project in file("."))
     name := "just-http"
   , description  := "Just HTTP Client for Scala"
   , crossScalaVersions := CrossScalaVersions
-  , resolvers ++= Seq(Deps.hedgehogRepo)
-  , libraryDependencies ++= Deps.hedgehogLibs ++ Seq(Deps.justFp, Deps.argonaut % Test)
+  , resolvers ++= Seq(hedgehogRepo)
+  , libraryDependencies ++= hedgehogLibs ++ Seq(justFp, argonaut % Test)
   , dependencyOverrides ++=
-      crossVersionProps(Seq.empty, SemanticVersion.parseUnsafe(scalaVersion.value)) {
+      crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
         case (Major(2), Minor(10)) =>
           Seq(
               "org.wartremover" %% "wartremover" % "2.3.7"
@@ -44,7 +66,6 @@ lazy val justHttp = (project in file("."))
     }
   , unmanagedSourceDirectories in Test ++= {
       val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/test"
-      println(s"scalaVersion: ${scalaVersion.value}")
       if (scalaVersion.value.startsWith("2.10") ||
           scalaVersion.value.startsWith("2.11") ||
           scalaVersion.value.startsWith("2.12"))
