@@ -18,6 +18,12 @@ object Response {
 
   object Headers {
     def empty: Headers = Headers(List.empty)
+
+    def find(name: String, headers: Headers): Option[List[String]] =
+      headers.headers.find{ case (n, _) =>
+        Option(n).map(_.toLowerCase) === Option(name).map(_.toLowerCase)
+      }.map(_._2)
+
   }
 
   def toResponse(status: Status, headers: Headers, input: InputStream): Response =

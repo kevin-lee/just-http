@@ -2,7 +2,6 @@ import ProjectInfo._
 import kevinlee.sbt.SbtCommon.crossVersionProps
 import just.semver.SemVer
 import SemVer.{Major, Minor}
-import org.scoverage.coveralls.Imports.CoverallsKeys._
 
 val ProjectScalaVersion: String = "2.13.1"
 val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.10", ProjectScalaVersion)
@@ -12,7 +11,7 @@ val hedgehogRepo: MavenRepository =
   "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
 
 val hedgehogLibs: Seq[ModuleID] = Seq(
-  "hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
+    "hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
   , "hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
   , "hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
 )
@@ -93,7 +92,6 @@ lazy val justHttp = (project in file("."))
       case _ =>
         true
     })
-  , coverallsTokenFile := Option(s"""${Path.userHome.absolutePath}/.coveralls-credentials""")
   /* } Coveralls */
 
   )

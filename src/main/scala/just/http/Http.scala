@@ -32,6 +32,31 @@ object Http extends CrossVersion {
       processNonGetMethod(uri, NonGetMethod.delete, params, headers)
   }
 
+  def download[A](
+    request: Request
+  , params: Params)(
+    downloadHandler: (URI, Response.Headers, InputStream) => A
+  ): Either[HttpError, A] = request match {
+    case Request(uri, Request.Method.Get, headers) =>
+      for {
+        uriWithParams <- Connection.uriWithParams(uri, params)
+        connection <- Connection.toHttpConnection(uriWithParams)
+        _ = Connection.setMethod(connection, Request.Method.get)
+        _ = Connection.setRequestHeaders(connection, headers)
+        r <- Response.fromConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
+      } yield r
+
+    case Request(uri, Request.Method.Post, headers) =>
+      processNonGetMethodWithResponseHandler(
+        uri, NonGetMethod.post, params, headers)(
+        (_, headers, input) => downloadHandler(uri, headers, input)
+      )
+
+    case request: Request =>
+      Left(HttpError.unsupportedMethod(request))
+
+  }
+
   private[this] sealed trait NonGetMethod
 
   private[this] object NonGetMethod {
