@@ -1,15 +1,16 @@
 package just.http
 
+import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.{Charset, StandardCharsets}
 
 import hedgehog._
 import hedgehog.runner._
 
+import just.fp.syntax._
+
 import just.http.Gens.ListLength
 import just.http.Request.Params
-
-import just.fp._, syntax._
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -28,6 +29,7 @@ object HttpSpec extends Properties {
   , property("test Http.getWithHeaders", testHttpGetWithHeaders).withTests(nTimes).noShrinking
   , property("test Http.getWithHeaders with params", testHttpGetWithHeadersAndParams).withTests(nTimes).noShrinking
   , property("test Http.get with basic auth", testHttpGetWithBasicAuth).withTests(nTimes).noShrinking
+  , property("test download Http.get", testDownloadHttpGet)
   , example("test Http.post", testHttpPost)
   , property("test Http.post with params", testHttpPostWithParams).withTests(nTimes).noShrinking
   , property("test Http.postWithHeaders", testPostWithHeaders).withTests(nTimes).noShrinking
@@ -144,6 +146,31 @@ object HttpSpec extends Properties {
         Result.failure.log(s"error: ${HttpError.render(error)}")
     }
 
+  }
+
+  def testDownloadHttpGet: Property = for {
+    n <- Gen.int(Range.linear(1, 256)).log("n")
+    filename <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("filename")
+  } yield FileUtil.runWithCleanUp("just-http-download-") { tmpDir =>
+    (for {
+      uri <- Connection.uri(s"http://$hostname:8000/bytes/${n.toString}")
+      request = Request(uri, Request.Method.get, Request.Headers.empty)
+      response <- TestUtil.getResponse(Http.download(request, Params.empty) {
+            (uri, headers, input) =>
+              Download.download(Download.FileDownload(tmpDir, filename.some), uri, headers, 32)(input)
+          })
+    } yield response) match {
+      case Right(res) =>
+        val actual = FileUtil.loadFileToByteArray(res)
+        val expected = FileUtil.loadFileToByteArray(new File(tmpDir, filename))
+        Result.all(List(
+            Result.diffNamed(s"Response Array[Byte].length ==== ${n.toString}", actual.length, n)(_ === _)
+          , Result.diffNamed("actual ==== expected", actual, expected)(_.sameElements(_))
+          ))
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
   }
 
   def testHttpPost: Result = {

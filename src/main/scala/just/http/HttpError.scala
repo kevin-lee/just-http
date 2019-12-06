@@ -16,6 +16,7 @@ object HttpError {
   final case class MalformedUrl(uri: URI, message: String) extends HttpError
   final case class IoError(ioException: IOException) extends HttpError
   final case class ServerError(nonFatal: Throwable) extends HttpError
+  final case class UnsupportedMethod(request: Request) extends HttpError
 
   def unsupportedUrlConnection(urlConnection: URLConnection): HttpError =
     UnsupportedUrlConnection(urlConnection)
@@ -35,6 +36,9 @@ object HttpError {
   def serverError(nonFatal: Throwable): HttpError =
     ServerError(nonFatal)
 
+  def unsupportedMethod(request: Request): HttpError = UnsupportedMethod(request)
+
+
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
       s"URLConnection is not supported. URLConnection: ${urlConnection.toString}"
@@ -53,5 +57,8 @@ object HttpError {
 
     case ServerError(nonFatal) =>
       s"ServerError: ${nonFatal.getMessage}"
+
+    case UnsupportedMethod(request) =>
+      s"${Request.Method.render(request.method)} method is unsupported for this request: ${request.uri.toString}"
   }
 }
