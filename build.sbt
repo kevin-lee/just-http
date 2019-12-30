@@ -42,8 +42,17 @@ lazy val justHttp = (project in file("."))
     name := "just-http"
   , description  := "Just HTTP Client for Scala"
   , crossScalaVersions := CrossScalaVersions
+  , addCompilerPlugin("com.olegpy" %% "better-monadic-for" % "0.3.1")
   , resolvers ++= Seq(hedgehogRepo)
   , libraryDependencies ++= hedgehogLibs ++ Seq(justFp, argonaut % Test)
+  , libraryDependencies := crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
+      case (Major(2), Minor(10)) =>
+        libraryDependencies.value.filter(
+          module => module.organization != "com.olegpy" && module.name != "better-monadic-for"
+        )
+      case _ =>
+        libraryDependencies.value
+    }
   , dependencyOverrides ++=
       crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
         case (Major(2), Minor(10)) =>
