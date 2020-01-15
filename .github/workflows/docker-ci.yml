@@ -4,32 +4,16 @@ on: [push]
 
 jobs:
 
-  build_scala2_10:
+  build:
     runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v1
-# Uncomment these two lines for local Docker build instead of using the image from Docker Hub
-#    - name: Build the Docker compose
-#      run: docker-compose -f .docker/docker-compose.yml build
-    - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
-    - name: Build for Scala 2.10
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh 2.10.7
 
-  build_scala2_11:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v1
-# Uncomment these two lines for local Docker build instead of using the image from Docker Hub
-#    - name: Build the Docker compose
-#      run: docker-compose -f .docker/docker-compose.yml build
-    - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
-    - name: Build for Scala 2.11
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh 2.11.12
+    strategy:
+      matrix:
+        scala:
+          - { version: "2.10.7" }
+          - { version: "2.11.12" }
+          - { version: "2.12.10" }
 
-  build_scala2_12:
-    runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v1
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
@@ -37,8 +21,8 @@ jobs:
 #      run: docker-compose -f .docker/docker-compose.yml build
     - name: Run the Docker compose
       run: docker-compose -f .docker/docker-compose.yml up -d web
-    - name: Build for Scala 2.12
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh 2.12.10
+    - name: Build for Scala ${{ matrix.scala.version }}
+      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh ${{ matrix.scala.version }}
 
   build_scala2_13:
     runs-on: ubuntu-latest
