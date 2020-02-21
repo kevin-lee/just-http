@@ -6,23 +6,19 @@ import SemVer.{Major, Minor}
 val ProjectScalaVersion: String = "2.13.1"
 val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.10", ProjectScalaVersion)
 
-val hedgehogVersion = "6dba7c9ba065e423000e9aa2b6981ce3d70b74cb"
+val hedgehogVersion = "7bd29241fababd9a3e954fd38083ed280fc9e4e8"
 val hedgehogRepo: MavenRepository =
   "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
 
 val hedgehogLibs: Seq[ModuleID] = Seq(
-    "hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
-  , "hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
-  , "hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
+    "qa.hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
+  , "qa.hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
+  , "qa.hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
 )
 
-val justFp: ModuleID = "io.kevinlee" %% "just-fp" % "1.3.4"
+val justFp: ModuleID = "io.kevinlee" %% "just-fp" % "1.3.5"
 
 val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
-
-val wartRemover: ModuleID = "org.wartremover" % "sbt-wartremover" % "2.2.1"
-
-val scoverage: ModuleID = "org.scoverage" % "sbt-scoverage" % "1.5.1"
 
 ThisBuild / scalaVersion     := ProjectScalaVersion
 ThisBuild / version          := ProjectVersion
