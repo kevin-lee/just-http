@@ -25,10 +25,10 @@ object IoUtil {
         throw ex
     } finally {
       if (firstEx == null) {
-        implicitly[CanClose[A]].close(resource)
+        CanClose[A].close(resource)
       } else {
         try {
-          implicitly[CanClose[A]].close(resource)
+          CanClose[A].close(resource)
         } catch {
           case ex2: Throwable =>
             firstEx.addSuppressed(ex2)
