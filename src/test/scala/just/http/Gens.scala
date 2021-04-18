@@ -73,7 +73,7 @@ object Gens {
     ): Gen[List[(String, String)]] =
     genUniqueAlphaNumStringPairs(length1, length2, listLength)
     .map(_.map { case (name, value) =>
-      (name.replaceAllLiterally("_", "-"), value)
+      (name.replace("_", "-"), value)
     })
 
 }

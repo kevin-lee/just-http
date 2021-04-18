@@ -3,20 +3,21 @@ import kevinlee.sbt.SbtCommon.crossVersionProps
 import just.semver.SemVer
 import SemVer.{Major, Minor}
 
-val ProjectScalaVersion: String = "2.13.1"
-val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.10", ProjectScalaVersion)
+val ProjectScalaVersion: String = "2.13.5"
+val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.13", ProjectScalaVersion)
 
-val hedgehogVersion = "7bd29241fababd9a3e954fd38083ed280fc9e4e8"
+val hedgehogVersion4Scala2_10 = "7bd29241fababd9a3e954fd38083ed280fc9e4e8"
+val hedgehogVersion = "0.6.5"
 val hedgehogRepo: MavenRepository =
   "bintray-scala-hedgehog" at "https://dl.bintray.com/hedgehogqa/scala-hedgehog"
 
-val hedgehogLibs: Seq[ModuleID] = Seq(
-    "qa.hedgehog" %% "hedgehog-core" % hedgehogVersion % Test
-  , "qa.hedgehog" %% "hedgehog-runner" % hedgehogVersion % Test
-  , "qa.hedgehog" %% "hedgehog-sbt" % hedgehogVersion % Test
+def hedgehogLibs(version: String): Seq[ModuleID] = Seq(
+    "qa.hedgehog" %% "hedgehog-core" % version % Test
+  , "qa.hedgehog" %% "hedgehog-runner" % version % Test
+  , "qa.hedgehog" %% "hedgehog-sbt" % version % Test
 )
 
-val justFp: ModuleID = "io.kevinlee" %% "just-fp" % "1.3.5"
+val justFp: ModuleID = "io.kevinlee" %% "just-fp-core" % "1.4.0"
 
 val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
 
@@ -39,10 +40,18 @@ lazy val justHttp = (project in file("."))
   , description  := "Just HTTP Client for Scala"
   , crossScalaVersions := CrossScalaVersions
   , addCompilerPlugin("com.olegpy" %% "better-monadic-for" % "0.3.1")
+  , reporterConfig := reporterConfig.value
+    .withColumnNumbers(true)
+    .withSourcePathColor(scala.Console.MAGENTA + scala.Console.UNDERLINED)
   , resolvers ++= Seq(hedgehogRepo)
-  , libraryDependencies ++= hedgehogLibs ++ Seq(justFp, argonaut % Test)
+  , libraryDependencies ++= (SemVer.parseUnsafe(scalaVersion.value) match {
+      case SemVer(SemVer.Major(2), SemVer.Minor(10), _, _, _) =>
+        hedgehogLibs(hedgehogVersion4Scala2_10)
+      case _ =>
+        hedgehogLibs(hedgehogVersion)
+    }) ++ Seq(justFp, argonaut % Test)
   , libraryDependencies := crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
-      case (Major(2), Minor(10)) =>
+      case (Major(2), Minor(10), _) =>
         libraryDependencies.value.filter(
           module => module.organization != "com.olegpy" && module.name != "better-monadic-for"
         )
@@ -51,7 +60,7 @@ lazy val justHttp = (project in file("."))
     }
   , dependencyOverrides ++=
       crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
-        case (Major(2), Minor(10)) =>
+        case (Major(2), Minor(10), _) =>
           Seq(
               "org.wartremover" %% "wartremover" % "2.3.7"
             , "io.argonaut" %% "argonaut" % "6.2.2" % Test
@@ -59,8 +68,8 @@ lazy val justHttp = (project in file("."))
         case x =>
           Seq.empty
       }
-  , unmanagedSourceDirectories in Compile ++= {
-      val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/main"
+  , Compile / unmanagedSourceDirectories ++= {
+      val sharedSourceDir = (ThisBuild / baseDirectory).value / "src/main"
       if (scalaVersion.value.startsWith("2.10") || scalaVersion.value.startsWith("2.11"))
         Seq(sharedSourceDir / "scala-2.10_2.11")
       else if (scalaVersion.value.startsWith("2.12") || scalaVersion.value.startsWith("2.13"))
@@ -68,8 +77,8 @@ lazy val justHttp = (project in file("."))
       else
         Seq()
     }
-  , unmanagedSourceDirectories in Test ++= {
-      val sharedSourceDir = (baseDirectory in ThisBuild).value / "src/test"
+  , Test / unmanagedSourceDirectories ++= {
+      val sharedSourceDir = (ThisBuild / baseDirectory).value / "src" / "test"
       if (scalaVersion.value.startsWith("2.10") ||
           scalaVersion.value.startsWith("2.11") ||
           scalaVersion.value.startsWith("2.12"))
@@ -78,8 +87,8 @@ lazy val justHttp = (project in file("."))
         Seq()
     }
   , fork := true
-  , wartremoverErrors in (Compile, compile) ++= commonWarts
-  , wartremoverErrors in (Test, compile) ++= commonWarts
+  , Compile / compile / wartremoverErrors ++= commonWarts
+  , Test / compile / wartremoverErrors ++= commonWarts
   , testFrameworks ++= Seq(TestFramework("hedgehog.sbt.Framework"))
 
   /* Bintray { */
@@ -88,7 +97,7 @@ lazy val justHttp = (project in file("."))
   , licenses += ("MIT", url("http://opensource.org/licenses/MIT"))
   /* } Bintray */
 
-  , initialCommands in console := """import kevinlee.http._"""
+  , console / initialCommands := """import kevinlee.http._"""
 
   /* Coveralls { */
   , coverageHighlighting := (CrossVersion.partialVersion(scalaVersion.value) match {
