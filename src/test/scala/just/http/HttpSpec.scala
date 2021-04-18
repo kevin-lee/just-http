@@ -471,8 +471,8 @@ object HttpSpec extends Properties {
     val queryString = (for {
       (name, value) <- query
       if name.nonEmpty
-      encodedName = URLEncoder.encode(name, "UTF-8").replaceAllLiterally("+", "%20")
-      encodedValue = URLEncoder.encode(value, "UTF-8").replaceAllLiterally("+", "%20")
+      encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+      encodedValue = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     } yield s"$encodedName=$encodedValue").mkString("&")
     if (queryString.isEmpty) "" else s"?$queryString"
   }

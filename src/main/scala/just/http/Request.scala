@@ -60,8 +60,8 @@ object Request {
   def urlEncodeWithUtf8(keyValuePairs: List[(String, String)]): List[(String, String)] =
     keyValuePairs.map { case (key, value) =>
       (
-        URLEncoder.encode(key, "UTF-8").replaceAllLiterally("+", "%20")
-      , URLEncoder.encode(value, "UTF-8").replaceAllLiterally("+", "%20")
+        URLEncoder.encode(key, "UTF-8").replace("+", "%20")
+      , URLEncoder.encode(value, "UTF-8").replace("+", "%20")
       )
     }
 
