@@ -4,7 +4,7 @@ import just.semver.SemVer
 import SemVer.{Major, Minor}
 
 val ProjectScalaVersion: String = "2.13.5"
-val CrossScalaVersions: Seq[String] = Seq("2.10.7", "2.11.12", "2.12.13", ProjectScalaVersion)
+val CrossScalaVersions: Seq[String] = Seq("2.11.12", "2.12.13", ProjectScalaVersion)
 
 val hedgehogVersion4Scala2_10 = "7bd29241fababd9a3e954fd38083ed280fc9e4e8"
 val hedgehogVersion = "0.6.5"
