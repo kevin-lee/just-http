@@ -21,11 +21,11 @@ object Request {
   sealed trait Method
 
   object Method {
-    final case object Get extends Method
-    final case object Post extends Method
-    final case object Put extends Method
-    final case object Delete extends Method
-    final case object Head extends Method
+    case object Get extends Method
+    case object Post extends Method
+    case object Put extends Method
+    case object Delete extends Method
+    case object Head extends Method
 
     def get: Method = Get
     def post:Method = Post
