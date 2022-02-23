@@ -1,5 +1,7 @@
 package just.http
 
+import just.fp.syntax._
+
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 
@@ -10,9 +12,24 @@ import java.util.Base64
 sealed trait Auth
 
 object Auth {
-  final case class Basic(credentials: String) extends Auth
+  final class Basic private[Auth] (private val credentials: String) extends Auth {
+    override def hashCode(): Int = credentials.##
 
-  def basic(credentials: String): Auth = Basic(credentials)
+    override def equals(that: Any): Boolean = that match {
+      case Auth.Basic(thatCredentials) =>
+        credentials === thatCredentials
+      case _ =>
+        false
+    }
+
+    override def toString: String = "Auth.Basic(**PROTECTED**)"
+  }
+  object Basic {
+    def unapply(basic: Basic): Some[String] =
+      Some(basic.credentials)
+  }
+
+  def basic(credentials: String): Auth = new Basic(credentials)
   def toBasic(username: String, password: String): Auth =
     basic(new String(Base64.getEncoder.encode(s"$username:$password".getBytes(StandardCharsets.UTF_8))))
 

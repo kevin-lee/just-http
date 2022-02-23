@@ -60,9 +60,9 @@ object Http extends CrossVersion {
   private[this] sealed trait NonGetMethod
 
   private[this] object NonGetMethod {
-    final case object Post extends NonGetMethod
-    final case object Put extends NonGetMethod
-    final case object Delete extends NonGetMethod
+    case object Post extends NonGetMethod
+    case object Put extends NonGetMethod
+    case object Delete extends NonGetMethod
 
     def post: NonGetMethod = Post
     def put: NonGetMethod = Put
