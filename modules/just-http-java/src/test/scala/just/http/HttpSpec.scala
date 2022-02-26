@@ -7,7 +7,7 @@ import java.nio.charset.{Charset, StandardCharsets}
 import hedgehog._
 import hedgehog.runner._
 
-import just.fp.syntax._
+import cats.syntax.all._
 
 import just.http.Gens.ListLength
 import just.http.Request.Params

@@ -2,8 +2,6 @@ package just.http
 
 import java.net.{URI, URLEncoder}
 
-import just.fp.compat.EitherCompat
-
 /** @author Kevin Lee
   * @since 2019-04-17
   */
@@ -12,7 +10,7 @@ final case class Request(uri: URI, method: Request.Method, headers: Request.Head
 object Request {
 
   def get(url: String): Either[HttpError, Request] =
-    EitherCompat.map(Connection.uri(url))(uri => Request(uri, Method.get, Headers.empty))
+    Connection.uri(url).map(uri => Request(uri, Method.get, Headers.empty))
 
   def withAuth(request: Request, auth: Auth): Request =
     request.copy(headers = Headers.add(request.headers, Auth.toHeader(auth)))

@@ -1,6 +1,6 @@
 package just.http
 
-import just.fp.syntax._
+import cats.syntax.all._
 
 import java.nio.charset.StandardCharsets
 import java.util.Base64

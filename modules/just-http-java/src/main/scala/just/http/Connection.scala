@@ -5,7 +5,7 @@ import java.net._
 
 import javax.net.ssl.HttpsURLConnection
 
-import just.fp.syntax._
+import cats.syntax.all._
 
 import Request.Params
 
@@ -24,10 +24,10 @@ object Connection {
 
   def uri(uri: String): Either[HttpError, URI] =
     try {
-      URI.create(uri).right
+      URI.create(uri).asRight
     } catch {
       case ex: URISyntaxException =>
-        HttpError.uriSyntaxError(uri, ex).left
+        HttpError.uriSyntaxError(uri, ex).asLeft
     }
 
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
@@ -40,7 +40,7 @@ object Connection {
         uri.getPath,
         query,
         null
-      ).right
+      ).asRight
     } catch {
       case ex: URISyntaxException =>
         HttpError
@@ -51,26 +51,26 @@ object Connection {
              |query: $query""".stripMargin,
             ex
           )
-          .left
+          .asLeft
     }
   }
 
   def toUrl(uri: URI): Either[HttpError, URL] =
     try {
-      uri.toURL.right
+      uri.toURL.asRight
     } catch {
       case _: IllegalArgumentException =>
-        HttpError.nonAbsoluteUri(uri).left
+        HttpError.nonAbsoluteUri(uri).asLeft
       case ex: MalformedURLException =>
-        HttpError.malformedUrl(uri, ex.getMessage).left
+        HttpError.malformedUrl(uri, ex.getMessage).asLeft
     }
 
   def openConnection(url: URL): Either[HttpError, URLConnection] =
     try {
-      url.openConnection().right
+      url.openConnection().asRight
     } catch {
       case ex: IOException =>
-        HttpError.ioError(ex).left
+        HttpError.ioError(ex).asLeft
     }
 
   def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
@@ -79,11 +79,11 @@ object Connection {
       urlConnection <- openConnection(validUrl)
       response      <- urlConnection match {
                          case connection: HttpsURLConnection =>
-                           httpsConnection(connection).right
+                           httpsConnection(connection).asRight
                          case connection: HttpURLConnection =>
-                           httpConnection(connection).right
+                           httpConnection(connection).asRight
                          case urlConnection: URLConnection =>
-                           HttpError.unsupportedUrlConnection(urlConnection).left
+                           HttpError.unsupportedUrlConnection(urlConnection).asLeft
                        }
     } yield response
 

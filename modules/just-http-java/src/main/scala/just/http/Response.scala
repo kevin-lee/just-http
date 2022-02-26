@@ -4,7 +4,7 @@ import java.io.{ByteArrayOutputStream, InputStream}
 
 import Connection.HttpConnection
 import CrossVersion.JavaConverters._
-import just.fp.syntax._
+import cats.syntax.all._
 
 /** @author Kevin Lee
   * @since 2019-04-17
@@ -57,7 +57,7 @@ object Response {
                 case (k, v) =>
                   (k, v.asScala.toList)
               }
-            responseHandler(status, Response.Headers(headers), input).right
+            responseHandler(status, Response.Headers(headers), input).asRight
           }
         }
       case Status(statusCode) if statusCode / 100 === 3 =>

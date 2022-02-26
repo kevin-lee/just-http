@@ -3,16 +3,6 @@ import kevinlee.sbt.SbtCommon.crossVersionProps
 import just.semver.SemVer
 import SemVer.{Major, Minor}
 
-def hedgehogLibs(version: String): Seq[ModuleID] = Seq(
-  "qa.hedgehog" %% "hedgehog-core"   % version % Test,
-  "qa.hedgehog" %% "hedgehog-runner" % version % Test,
-  "qa.hedgehog" %% "hedgehog-sbt"    % version % Test
-)
-
-val justFp: ModuleID = "io.kevinlee" %% "just-fp-core" % "1.4.0"
-
-val argonaut: ModuleID = "io.argonaut" %% "argonaut" % "6.2.3"
-
 ThisBuild / scalaVersion := props.ProjectScalaVersion
 ThisBuild / version      := props.ProjectVersion
 ThisBuild / organization := props.Org
@@ -75,6 +65,25 @@ lazy val props = new {
 
   val HedgehogVersion = "0.8.0"
 
+  val CatsVersion      = "2.7.0"
+  val Cats2_0_0Version = "2.0.0"
+
+  val ArgonautVersion = "6.2.3"
+}
+
+lazy val libs = new {
+
+  val hedgehog = List(
+    "qa.hedgehog" %% "hedgehog-core"   % props.HedgehogVersion % Test,
+    "qa.hedgehog" %% "hedgehog-runner" % props.HedgehogVersion % Test,
+    "qa.hedgehog" %% "hedgehog-sbt"    % props.HedgehogVersion % Test
+  )
+
+  val cats_2_0_0 = "org.typelevel" %% "cats-core" % props.Cats2_0_0Version
+  val cats       = "org.typelevel" %% "cats-core" % props.CatsVersion
+
+  val argonaut: ModuleID = "io.argonaut" %% "argonaut" % props.ArgonautVersion
+
 }
 
 def prefixName(name: String): String =
@@ -87,7 +96,14 @@ def module(projectName: String): Project = {
       name := prefixedName
     )
     .settings(
-      libraryDependencies ++= hedgehogLibs(props.HedgehogVersion) ++ Seq(justFp, argonaut % Test),
+      libraryDependencies ++=
+        (
+          if (scalaVersion.value.startsWith("2.11"))
+            List(libs.cats_2_0_0)
+          else
+            List(libs.cats)
+        ) ++
+          libs.hedgehog ++ List(libs.argonaut % Test),
       libraryDependencies := crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
         case (Major(2), Minor(10), _) =>
           libraryDependencies

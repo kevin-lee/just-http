@@ -3,7 +3,7 @@ package just.http
 import java.io.{File, FileOutputStream, InputStream}
 import java.net.URI
 
-import just.fp.syntax._
+import cats.syntax.all._
 
 /** @author Kevin Lee
   * @since 2019-10-28
