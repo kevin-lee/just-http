@@ -6,10 +6,9 @@ import hedgehog._
 
 import just.fp.syntax._
 
-/**
- * @author Kevin Lee
- * @since 2019-09-16
- */
+/** @author Kevin Lee
+  * @since 2019-09-16
+  */
 object Gens {
 
   val Utf8: Charset = StandardCharsets.UTF_8
@@ -39,16 +38,17 @@ object Gens {
 
   def genUnicodeStringPair(length1: Int, length2: Int): Gen[(String, String)] =
     Gens.genPair(
-        Gens.genUnicodeStringWithCharset(Utf8, 1, length1)
-      , Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
-      )
+      Gens.genUnicodeStringWithCharset(Utf8, 1, length1),
+      Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
+    )
 
   def genUniqueUnicodeStringPairs(
-      length1: Int
-    , length2: Int
-    , listLength: ListLength
-    ): Gen[List[(String, String)]] =
-    Gens.genUnicodeStringPair(length1, length2)
+    length1: Int,
+    length2: Int,
+    listLength: ListLength
+  ): Gen[List[(String, String)]] =
+    Gens
+      .genUnicodeStringPair(length1, length2)
       .list(Range.linear(listLength.listLength._1, listLength.listLength._2))
       .map(_.zipWithIndex.map { case ((k, v), index) => (s"${k}_${index.toString}", v) })
 
@@ -58,22 +58,24 @@ object Gens {
   } yield (k, v)
 
   def genUniqueAlphaNumStringPairs(
-      length1: Int
-    , length2: Int
-    , listLength: ListLength
-    ): Gen[List[(String, String)]] =
-    Gens.genAlphaNumStringPair(length1, length2)
+    length1: Int,
+    length2: Int,
+    listLength: ListLength
+  ): Gen[List[(String, String)]] =
+    Gens
+      .genAlphaNumStringPair(length1, length2)
       .list(Range.linear(listLength.listLength._1, listLength.listLength._2))
       .map(_.zipWithIndex.map { case ((k, v), index) => (s"${k}_${index.toString}", v) })
 
   def genHeaders(
-      length1: Int
-    , length2: Int
-    , listLength: ListLength
-    ): Gen[List[(String, String)]] =
+    length1: Int,
+    length2: Int,
+    listLength: ListLength
+  ): Gen[List[(String, String)]] =
     genUniqueAlphaNumStringPairs(length1, length2, listLength)
-    .map(_.map { case (name, value) =>
-      (name.replace("_", "-"), value)
-    })
+      .map(_.map {
+        case (name, value) =>
+          (name.replace("_", "-"), value)
+      })
 
 }

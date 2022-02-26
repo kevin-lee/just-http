@@ -4,8 +4,7 @@ import java.net.{URI, URLEncoder}
 
 import just.fp.compat.EitherCompat
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-04-17
   */
 final case class Request(uri: URI, method: Request.Method, headers: Request.Headers)
@@ -27,11 +26,11 @@ object Request {
     case object Delete extends Method
     case object Head extends Method
 
-    def get: Method = Get
-    def post:Method = Post
-    def put: Method = Put
+    def get: Method    = Get
+    def post: Method   = Post
+    def put: Method    = Put
     def delete: Method = Delete
-    def head: Method = Head
+    def head: Method   = Head
 
     def render(method: Method): String = method match {
       case Get => "GET"
@@ -58,11 +57,12 @@ object Request {
   }
 
   def urlEncodeWithUtf8(keyValuePairs: List[(String, String)]): List[(String, String)] =
-    keyValuePairs.map { case (key, value) =>
-      (
-        URLEncoder.encode(key, "UTF-8").replace("+", "%20")
-      , URLEncoder.encode(value, "UTF-8").replace("+", "%20")
-      )
+    keyValuePairs.map {
+      case (key, value) =>
+        (
+          URLEncoder.encode(key, "UTF-8").replace("+", "%20"),
+          URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        )
     }
 
   def buildParams(params: Params): String =

@@ -5,15 +5,14 @@ import java.util.Base64
 import hedgehog._
 import hedgehog.runner._
 
-/**
- * @author Kevin Lee
- * @since 2019-10-28
- */
+/** @author Kevin Lee
+  * @since 2019-10-28
+  */
 object AuthSpec extends Properties {
 
   override def tests: List[Test] = List(
-    property("test auth toBasic", testAuthToBasic)
-  , property("test auth toHeader", testAuthToHeader)
+    property("test auth toBasic", testAuthToBasic),
+    property("test auth toHeader", testAuthToHeader)
   )
 
   def testAuthToBasic: Property = for {

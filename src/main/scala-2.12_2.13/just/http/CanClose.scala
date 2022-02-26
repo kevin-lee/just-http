@@ -1,7 +1,6 @@
 package just.http
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-05-26
   */
 trait CanClose[A] {
@@ -10,7 +9,7 @@ trait CanClose[A] {
 
 object CanClose {
 
-  def apply[A : CanClose]: CanClose[A] = implicitly[CanClose[A]]
+  def apply[A: CanClose]: CanClose[A] = implicitly[CanClose[A]]
 
   implicit def canCloseAutoCloseable[A <: AutoCloseable]: CanClose[A] = _.close()
 }

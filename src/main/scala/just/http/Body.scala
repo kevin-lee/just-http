@@ -1,7 +1,6 @@
 package just.http
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-05-25
   */
 final case class Body(bytes: Array[Byte]) {

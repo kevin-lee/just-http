@@ -3,10 +3,9 @@ package just.http
 import scala.concurrent.duration.{FiniteDuration, _}
 import scala.concurrent.{Await, ExecutionContext, Future}
 
-/**
- * @author Kevin Lee
- * @since 2019-05-26
- */
+/** @author Kevin Lee
+  * @since 2019-05-26
+  */
 object TestUtil {
 
   private val atMost: FiniteDuration = 5.seconds

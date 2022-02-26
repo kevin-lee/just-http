@@ -9,8 +9,7 @@ import just.fp.syntax._
 
 import Request.Params
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-05-26
   */
 object Connection {
@@ -36,17 +35,23 @@ object Connection {
     val query = Request.buildParams(params)
     try {
       new URI(
-        uri.getScheme, uri.getAuthority, uri.getPath, query, null
+        uri.getScheme,
+        uri.getAuthority,
+        uri.getPath,
+        query,
+        null
       ).right
     } catch {
       case ex: URISyntaxException =>
-        HttpError.uriSyntaxError(
-          s"""schema: ${uri.getScheme}
+        HttpError
+          .uriSyntaxError(
+            s"""schema: ${uri.getScheme}
              |authority: ${uri.getAuthority}
              |path: ${uri.getPath}
-             |query: $query""".stripMargin
-        , ex
-        ).left
+             |query: $query""".stripMargin,
+            ex
+          )
+          .left
     }
   }
 
@@ -70,16 +75,16 @@ object Connection {
 
   def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
     for {
-      validUrl <- toUrl(uri)
+      validUrl      <- toUrl(uri)
       urlConnection <- openConnection(validUrl)
-      response <- urlConnection match {
-          case connection: HttpsURLConnection =>
-            httpsConnection(connection).right
-          case connection: HttpURLConnection =>
-            httpConnection(connection).right
-          case urlConnection: URLConnection =>
-            HttpError.unsupportedUrlConnection(urlConnection).left
-        }
+      response      <- urlConnection match {
+                         case connection: HttpsURLConnection =>
+                           httpsConnection(connection).right
+                         case connection: HttpURLConnection =>
+                           httpConnection(connection).right
+                         case urlConnection: URLConnection =>
+                           HttpError.unsupportedUrlConnection(urlConnection).left
+                       }
     } yield response
 
   def setMethod(connection: HttpConnection, requestMethod: Request.Method): Unit =
