@@ -10,7 +10,6 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.11.12", binary-version: "2.11" }
           - { version: "2.12.10", binary-version: "2.12" }
 
     steps:

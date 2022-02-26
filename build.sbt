@@ -69,7 +69,7 @@ lazy val props = new {
 
   val ProjectScalaVersion = "2.13.5"
 
-  val CrossScalaVersions: Seq[String] = Seq("2.11.12", "2.12.13", ProjectScalaVersion)
+  val CrossScalaVersions: Seq[String] = Seq("2.12.13", ProjectScalaVersion)
 
   val ProjectVersion = "0.1.0-SNAPSHOT"
 
@@ -108,24 +108,20 @@ def module(projectName: String): Project = {
         },
       Compile / unmanagedSourceDirectories ++= {
         val sharedSourceDir = baseDirectory.value / "src/main"
-        if (scalaVersion.value.startsWith("2.10") || scalaVersion.value.startsWith("2.11"))
-          Seq(sharedSourceDir / "scala-2.10_2.11")
-        else if (scalaVersion.value.startsWith("2.12") || scalaVersion.value.startsWith("2.13"))
+        if (scalaVersion.value.startsWith("2.12") || scalaVersion.value.startsWith("2.13"))
           Seq(sharedSourceDir / "scala-2.12_2.13")
         else
-          Seq()
+          Seq.empty
       },
-      Test / unmanagedSourceDirectories ++= {
-        val sharedSourceDir = baseDirectory.value / "src" / "test"
-        if (
-          scalaVersion.value.startsWith("2.10") ||
-          scalaVersion.value.startsWith("2.11") ||
-          scalaVersion.value.startsWith("2.12")
-        )
-          Seq(sharedSourceDir / "scala-2.10_2.12")
-        else
-          Seq()
-      },
+//      Test / unmanagedSourceDirectories ++= {
+//        val sharedSourceDir = baseDirectory.value / "src" / "test"
+//        if (
+//          scalaVersion.value.startsWith("2.12")
+//        )
+//          Seq(sharedSourceDir / "2.12")
+//        else
+//          Seq.empty
+//      },
       fork := true,
       Compile / compile / wartremoverErrors ++= commonWarts,
       Test / compile / wartremoverErrors ++= commonWarts,
