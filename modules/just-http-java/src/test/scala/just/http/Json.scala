@@ -2,7 +2,7 @@ package just.http
 
 import argonaut._, Argonaut._
 
-import just.fp._, syntax._
+import cats.syntax.all._
 
 /** @author Kevin Lee
   * @since 2019-10-04
