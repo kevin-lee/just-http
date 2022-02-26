@@ -6,8 +6,7 @@ import Connection.HttpConnection
 import CrossVersion.JavaConverters._
 import just.fp.syntax._
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-04-17
   */
 final case class Response(status: Status, headers: Response.Headers, body: Body)
@@ -20,9 +19,13 @@ object Response {
     def empty: Headers = Headers(List.empty)
 
     def find(name: String, headers: Headers): Option[List[String]] =
-      headers.headers.find{ case (n, _) =>
-        Option(n).map(_.toLowerCase) === Option(name).map(_.toLowerCase)
-      }.map(_._2)
+      headers
+        .headers
+        .find {
+          case (n, _) =>
+            Option(n).map(_.toLowerCase) === Option(name).map(_.toLowerCase)
+        }
+        .map(_._2)
 
   }
 
@@ -30,37 +33,36 @@ object Response {
     IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
       IoUtil.transfer(8192, input, output)
       Response(
-          status
-        , headers
-        , Body(output.toByteArray)
+        status,
+        headers,
+        Body(output.toByteArray)
       )
     }
 
   def fromConnectionToResponse(connection: HttpConnection): Either[HttpError, Response] =
     fromConnection(connection)(Response.toResponse)
 
-  def fromConnection[A](
-    connection: HttpConnection)(
+  def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
   ): Either[HttpError, A] = {
     val httpUrlConnection = connection.httpUrlConnection
-    val status = Status(httpUrlConnection.getResponseCode)
+    val status            = Status(httpUrlConnection.getResponseCode)
 
     status match {
       case Status(200) =>
         IoUtil.tryWith(httpUrlConnection.getInputStream) { input =>
           IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
             val headers =
-              httpUrlConnection.getHeaderFields.asScala.toList.map { case (k, v) =>
-                (k, v.asScala.toList)
+              httpUrlConnection.getHeaderFields.asScala.toList.map {
+                case (k, v) =>
+                  (k, v.asScala.toList)
               }
-              responseHandler(status, Response.Headers(headers), input).right
+            responseHandler(status, Response.Headers(headers), input).right
           }
         }
       case Status(statusCode) if statusCode / 100 === 3 =>
         // TODO: finish it
-        println(
-          s"""${statusCode.toString}
+        println(s"""${statusCode.toString}
              |""".stripMargin)
         ???
       case Status(statusCode) =>
@@ -74,12 +76,10 @@ object Response {
               }
             }
           }
-        println(
-          s"""${statusCode.toString}
+        println(s"""${statusCode.toString}
              |error: $error
              |""".stripMargin)
         ???
-
 
     }
   }

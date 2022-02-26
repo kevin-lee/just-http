@@ -5,10 +5,9 @@ import java.nio.file.Files
 
 import scala.annotation.tailrec
 
-/**
- * @author Kevin Lee
- * @since 2019-12-06
- */
+/** @author Kevin Lee
+  * @since 2019-12-06
+  */
 object FileUtil {
 
   def loadFileToByteArray(path: File): Array[Byte] = {
@@ -46,7 +45,7 @@ object FileUtil {
   }
 
   def runWithCleanUp[A](prefix: String)(run: File => A): A = {
-    val tmpDir = Files.createTempDirectory(prefix).toFile
+    val tmpDir    = Files.createTempDirectory(prefix).toFile
     val closeable = new AutoCloseable {
       override def close(): Unit = deleteRecursively(tmpDir)
     }

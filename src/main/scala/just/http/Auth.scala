@@ -5,10 +5,9 @@ import just.fp.syntax._
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 
-/**
- * @author Kevin Lee
- * @since 2019-10-26
- */
+/** @author Kevin Lee
+  * @since 2019-10-26
+  */
 sealed trait Auth
 
 object Auth {
@@ -29,7 +28,7 @@ object Auth {
       Some(basic.credentials)
   }
 
-  def basic(credentials: String): Auth = new Basic(credentials)
+  def basic(credentials: String): Auth                  = new Basic(credentials)
   def toBasic(username: String, password: String): Auth =
     basic(new String(Base64.getEncoder.encode(s"$username:$password".getBytes(StandardCharsets.UTF_8))))
 

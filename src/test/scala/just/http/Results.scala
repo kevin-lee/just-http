@@ -3,31 +3,33 @@ package just.http
 import argonaut.DecodeJson
 import hedgehog._
 
-/**
- * @author Kevin Lee
- * @since 2019-10-04
- */
+/** @author Kevin Lee
+  * @since 2019-10-04
+  */
 object Results {
   def assertResponse(actual: Body, expected: Json.Response): Result = {
     val bodyString = new String(actual.bytes)
     Json.decodeResponse(bodyString) match {
       case Right(Json.Response(query, params, maybeHeaders)) =>
-        val querySorted = query.query.sorted
+        val querySorted  = query.query.sorted
         val paramsSorted = params.params.sorted
         expected match {
           case Json.Response(expectedQuery, expectedParams, Some(expectedHeaders)) =>
-            val expectedQuerySorted = expectedQuery.query.sorted
+            val expectedQuerySorted  = expectedQuery.query.sorted
             val expectedParamsSorted = expectedParams.params.sorted
-            Result.all(List(
-                querySorted ==== expectedQuerySorted
-              , paramsSorted ==== expectedParamsSorted
-              , assertIfHeadersAreContained(maybeHeaders, expectedHeaders)
-
-            ))
+            Result.all(
+              List(
+                querySorted ==== expectedQuerySorted,
+                paramsSorted ==== expectedParamsSorted,
+                assertIfHeadersAreContained(maybeHeaders, expectedHeaders)
+              )
+            )
           case Json.Response(expectedQuery, expectedParams, None) =>
-            val expectedQuerySorted = expectedQuery.query.sorted
+            val expectedQuerySorted  = expectedQuery.query.sorted
             val expectedParamsSorted = expectedParams.params.sorted
-            (querySorted ==== expectedQuerySorted).log(s"bodyString:\n${bodyString}") and (paramsSorted ==== expectedParamsSorted).log(s"bodyString:\n${bodyString}")
+            (querySorted ==== expectedQuerySorted).log(
+              s"bodyString:\n${bodyString}"
+            ) and (paramsSorted ==== expectedParamsSorted).log(s"bodyString:\n${bodyString}")
         }
       case Left(error) =>
         Result.failure.log(error)
@@ -44,7 +46,7 @@ object Results {
   }
 
   def assertHeaderNonEmpty(actual: Response): Result =
-      Result.assert(actual.headers.headers.nonEmpty).log("headers are empty")
+    Result.assert(actual.headers.headers.nonEmpty).log("headers are empty")
 
   @SuppressWarnings(Array("org.wartremover.warts.ToString"))
   def assertIfHeadersAreContained(actual: Option[Json.Headers], expected: Json.Headers): Result =
@@ -52,19 +54,19 @@ object Results {
       case (None, Json.Headers(Nil)) =>
         Result.success
       case (None, Json.Headers(_ :: _)) =>
-        Result.failure.log("Expected headers not found")
-        .log(s"actual: ${actual.toString}")
-        .log(s"expected: ${expected.toString}")
+        Result
+          .failure
+          .log("Expected headers not found")
+          .log(s"actual: ${actual.toString}")
+          .log(s"expected: ${expected.toString}")
       case (Some(actualHeaders), expected) =>
-        val actualHeadersWithLowerCaseKeys = actualHeaders.headers.map(x => (x._1.toLowerCase, x._2))
+        val actualHeadersWithLowerCaseKeys   = actualHeaders.headers.map(x => (x._1.toLowerCase, x._2))
         val expectedHeadersWithLowerCaseKeys = expected.headers.map(x => (x._1.toLowerCase, x._2))
         Result.diffNamed(
-            "actual should contain all expected headers"
-          , actualHeadersWithLowerCaseKeys
-          , expectedHeadersWithLowerCaseKeys
-          )((actual, expected) =>
-            expected.forall(header => actual.contains(header))
-          )
+          "actual should contain all expected headers",
+          actualHeadersWithLowerCaseKeys,
+          expectedHeadersWithLowerCaseKeys
+        )((actual, expected) => expected.forall(header => actual.contains(header)))
     }
 
 }

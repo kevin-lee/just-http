@@ -3,8 +3,7 @@ package just.http
 import java.io.IOException
 import java.net.{URI, URISyntaxException, URLConnection}
 
-/**
-  * @author Kevin Lee
+/** @author Kevin Lee
   * @since 2019-05-26
   */
 sealed trait HttpError
@@ -24,7 +23,7 @@ object HttpError {
   def uriSyntaxError(uri: String, uriSyntaxException: URISyntaxException): HttpError =
     UriSyntaxError(uri, uriSyntaxException)
 
-  def nonAbsoluteUri(uri: URI):  HttpError =
+  def nonAbsoluteUri(uri: URI): HttpError =
     NonAbsoluteUri(uri)
 
   def malformedUrl(uri: URI, message: String): HttpError =
@@ -37,7 +36,6 @@ object HttpError {
     ServerError(nonFatal)
 
   def unsupportedMethod(request: Request): HttpError = UnsupportedMethod(request)
-
 
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
