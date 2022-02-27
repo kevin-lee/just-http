@@ -1,10 +1,9 @@
-package just.http.jdk
-
-import java.nio.charset.{Charset, StandardCharsets}
-
-import hedgehog._
+package just.http.core
 
 import cats.syntax.all._
+import hedgehog._
+
+import java.nio.charset.{Charset, StandardCharsets}
 
 /** @author Kevin Lee
   * @since 2019-09-16

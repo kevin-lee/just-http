@@ -1,9 +1,9 @@
-package just.http.jdk
+package just.http.core
+
+import hedgehog.runner._
+import hedgehog._
 
 import java.util.Base64
-
-import hedgehog._
-import hedgehog.runner._
 
 /** @author Kevin Lee
   * @since 2019-10-28

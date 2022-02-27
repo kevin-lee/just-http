@@ -1,4 +1,4 @@
-package just.http.jdk
+package just.http.core
 
 import cats.syntax.all._
 

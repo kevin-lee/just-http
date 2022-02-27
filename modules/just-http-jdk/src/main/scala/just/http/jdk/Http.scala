@@ -2,6 +2,7 @@ package just.http.jdk
 
 import Request.Params
 import just.http.CrossVersion
+import just.http.core.{IoUtil, Status}
 
 import java.io.{DataOutputStream, InputStream}
 import java.net.URI

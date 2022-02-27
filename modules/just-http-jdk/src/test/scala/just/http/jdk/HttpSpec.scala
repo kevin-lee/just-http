@@ -3,14 +3,12 @@ package just.http.jdk
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.{Charset, StandardCharsets}
-
 import hedgehog._
 import hedgehog.runner._
-
 import cats.syntax.all._
-
-import Gens.ListLength
+import just.http.core.Gens.ListLength
 import Request.Params
+import just.http.core.{Auth, FileUtil, Gens, Status}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 

@@ -1,9 +1,10 @@
 package just.http.jdk
 
+import cats.syntax.all._
+import just.http.core.{Constants, IoUtil}
+
 import java.io.{File, FileOutputStream, InputStream}
 import java.net.URI
-
-import cats.syntax.all._
 
 /** @author Kevin Lee
   * @since 2019-10-28

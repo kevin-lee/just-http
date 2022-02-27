@@ -2,6 +2,7 @@ package just.http.jdk
 
 import argonaut.DecodeJson
 import hedgehog._
+import just.http.core.Body
 
 /** @author Kevin Lee
   * @since 2019-10-04

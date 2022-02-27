@@ -53,7 +53,7 @@ lazy val justHttp = (project in file("."))
 lazy val core = module("core")
 
 lazy val jdk = module("jdk")
-  .dependsOn(core)
+  .dependsOn(core % props.IncludeTest)
 
 lazy val props = new {
   val Org = "io.kevinlee"
@@ -71,6 +71,8 @@ lazy val props = new {
   val CatsVersion      = "2.7.0"
 
   val ArgonautVersion = "6.2.3"
+
+  final val IncludeTest = "compile->compile;test->test"
 }
 
 lazy val libs = new {

@@ -3,6 +3,7 @@ package just.http.jdk
 import Connection.HttpConnection
 import cats.syntax.all._
 import just.http.CrossVersion.JavaConverters._
+import just.http.core.{Body, IoUtil, Status}
 
 import java.io.{ByteArrayOutputStream, InputStream}
 

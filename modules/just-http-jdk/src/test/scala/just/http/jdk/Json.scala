@@ -1,8 +1,9 @@
 package just.http.jdk
 
-import argonaut._, Argonaut._
-
+import argonaut._
+import Argonaut._
 import cats.syntax.all._
+import just.http.core.Body
 
 /** @author Kevin Lee
   * @since 2019-10-04
