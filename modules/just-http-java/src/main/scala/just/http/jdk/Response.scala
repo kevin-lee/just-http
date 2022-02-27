@@ -1,10 +1,10 @@
-package just.http
-
-import java.io.{ByteArrayOutputStream, InputStream}
+package just.http.jdk
 
 import Connection.HttpConnection
-import CrossVersion.JavaConverters._
 import cats.syntax.all._
+import just.http.CrossVersion.JavaConverters._
+
+import java.io.{ByteArrayOutputStream, InputStream}
 
 /** @author Kevin Lee
   * @since 2019-04-17

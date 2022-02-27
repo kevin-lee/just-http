@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import scala.concurrent.duration.{FiniteDuration, _}
 import scala.concurrent.{Await, ExecutionContext, Future}

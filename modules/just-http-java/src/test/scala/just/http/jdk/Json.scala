@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import argonaut._, Argonaut._
 

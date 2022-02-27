@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import java.io.{ByteArrayOutputStream, File, FileInputStream}
 import java.nio.file.Files

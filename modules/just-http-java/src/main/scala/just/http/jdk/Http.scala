@@ -1,10 +1,11 @@
-package just.http
+package just.http.jdk
+
+import Request.Params
+import just.http.CrossVersion
 
 import java.io.{DataOutputStream, InputStream}
 import java.net.URI
 import java.nio.charset.StandardCharsets
-
-import Request.Params
 
 /** @author Kevin Lee
   * @since 2019-05-26

@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 /** @author Kevin Lee
   * @since 2019-12-06
