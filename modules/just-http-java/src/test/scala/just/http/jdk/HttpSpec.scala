@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import java.io.File
 import java.net.URLEncoder
@@ -9,8 +9,8 @@ import hedgehog.runner._
 
 import cats.syntax.all._
 
-import just.http.Gens.ListLength
-import just.http.Request.Params
+import Gens.ListLength
+import Request.Params
 
 import scala.concurrent.ExecutionContext.Implicits.global
 

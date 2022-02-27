@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import java.util.Base64
 

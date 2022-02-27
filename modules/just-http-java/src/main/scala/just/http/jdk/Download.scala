@@ -1,4 +1,4 @@
-package just.http
+package just.http.jdk
 
 import java.io.{File, FileOutputStream, InputStream}
 import java.net.URI

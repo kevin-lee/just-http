@@ -1,4 +1,6 @@
-package just.http
+package just.http.jdk
+
+import just.http.CanClose
 
 import java.io.{InputStream, OutputStream}
 
