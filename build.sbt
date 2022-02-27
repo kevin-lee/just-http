@@ -50,7 +50,7 @@ lazy val justHttp = (project in file("."))
   )
   .aggregate(java)
 
-lazy val java = module("java")
+lazy val java = module("jdk")
 
 lazy val props = new {
   val Org = "io.kevinlee"
