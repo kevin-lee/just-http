@@ -1,12 +1,12 @@
 package just.http.jdk
 
-import cats.syntax.all._
-import just.http.jdk.Request.Params
-
 import java.io.IOException
 import java.net._
-import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
+import cats.syntax.all._
+import Request.Params
+
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2019-05-26
@@ -91,10 +91,10 @@ object Connection {
 
   def setRequestHeaders(connection: HttpConnection, headers: Request.Headers): Unit =
     headers.headers.foreach {
-      case (name, value) if name.nonEmpty =>
+      case Request.Header(name, value) if name.nonEmpty =>
         connection.httpUrlConnection.setRequestProperty(name.toLowerCase(Locale.ENGLISH), value)
 
-      case (_, _) =>
+      case Request.Header(name, value) =>
         ()
     }
 }

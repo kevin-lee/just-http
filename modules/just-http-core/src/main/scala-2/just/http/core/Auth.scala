@@ -3,6 +3,7 @@ package just.http.core
 import cats.syntax.all._
 import just.http.core.Constants.charsets
 
+import java.nio.charset.StandardCharsets
 import java.util.Base64
 
 /** @author Kevin Lee
@@ -33,13 +34,13 @@ object Auth {
   def toBasic(username: String, password: String): Auth =
     basic(
       new String(
-        Base64.getEncoder.encode(s"$username:$password".getBytes(charsets.Utf8)),
+        Base64.getEncoder.encode(s"$username:$password".getBytes(StandardCharsets.UTF_8)),
         charsets.Utf8
       )
     )
 
-  def toHeader(auth: Auth): (String, String) = auth match {
+  def toHeader(auth: Auth): Request.Header = auth match {
     case Basic(credentials) =>
-      ("Authorization", s"Basic $credentials")
+      Request.Header("Authorization" -> s"Basic $credentials")
   }
 }

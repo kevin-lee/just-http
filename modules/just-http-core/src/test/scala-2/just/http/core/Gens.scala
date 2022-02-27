@@ -2,17 +2,16 @@ package just.http.core
 
 import cats.syntax.all._
 import hedgehog._
+import just.http.core.Constants.charsets
 
-import java.nio.charset.{Charset, StandardCharsets}
+import java.nio.charset.Charset
 
 /** @author Kevin Lee
   * @since 2019-09-16
   */
 object Gens {
 
-  val Utf8: Charset = StandardCharsets.UTF_8
-
-  final case class ListLength(listLength: (Int, Int)) extends AnyVal
+  final case class ListRange(listLength: (Int, Int)) extends AnyVal
 
   def genPair[A, B](genA: Gen[A], genB: Gen[B]): Gen[(A, B)] = for {
     a <- genA
@@ -26,7 +25,7 @@ object Gens {
     Gen.string(Gen.unicodeAll, Range.linear(min, max))
 
   def genUnicodeStringWithCharset(charset: Charset, min: Int, max: Int): Gen[String] =
-    Gen.string(Gen.unicodeAll, Range.linear(min, max)).map(s => new String(s.getBytes(charset), charset))
+    Gen.string(Gen.unicodeAll, Range.linear(min, max)).map(s => new String(s.getBytes(charset), charsets.Utf8))
 
   def genDifferentStringPair: Gen[(String, String)] = for {
     x <- genUnicodeString(0, 100)
@@ -37,14 +36,14 @@ object Gens {
 
   def genUnicodeStringPair(length1: Int, length2: Int): Gen[(String, String)] =
     Gens.genPair(
-      Gens.genUnicodeStringWithCharset(Utf8, 1, length1),
-      Gens.genUnicodeStringWithCharset(Utf8, 0, length2)
+      Gens.genUnicodeStringWithCharset(charsets.Utf8, 1, length1),
+      Gens.genUnicodeStringWithCharset(charsets.Utf8, 0, length2)
     )
 
   def genUniqueUnicodeStringPairs(
     length1: Int,
     length2: Int,
-    listLength: ListLength
+    listLength: ListRange
   ): Gen[List[(String, String)]] =
     Gens
       .genUnicodeStringPair(length1, length2)
@@ -59,7 +58,7 @@ object Gens {
   def genUniqueAlphaNumStringPairs(
     length1: Int,
     length2: Int,
-    listLength: ListLength
+    listLength: ListRange
   ): Gen[List[(String, String)]] =
     Gens
       .genAlphaNumStringPair(length1, length2)
@@ -69,7 +68,7 @@ object Gens {
   def genHeaders(
     length1: Int,
     length2: Int,
-    listLength: ListLength
+    listLength: ListRange
   ): Gen[List[(String, String)]] =
     genUniqueAlphaNumStringPairs(length1, length2, listLength)
       .map(_.map {

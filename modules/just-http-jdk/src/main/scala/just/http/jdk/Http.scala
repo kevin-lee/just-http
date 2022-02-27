@@ -1,12 +1,12 @@
 package just.http.jdk
 
-import Request.Params
 import just.http.CrossVersion
+import just.http.core.Constants.charsets
 import just.http.core.{IoUtil, Status}
+import just.http.jdk.Request.Params
 
 import java.io.{DataOutputStream, InputStream}
 import java.net.URI
-import java.nio.charset.StandardCharsets
 
 /** @author Kevin Lee
   * @since 2019-05-26
@@ -91,16 +91,16 @@ object Http extends CrossVersion {
   ): Either[HttpError, A] =
     Connection.toHttpConnection(uri).flatMap { connection =>
       Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
-      val byteParams = Request.buildParams(params).getBytes(StandardCharsets.UTF_8)
+      val byteParams = Request.buildParams(params).getBytes(charsets.Utf8)
       val length     = byteParams.length
       Connection.setRequestHeaders(
         connection,
         headers.copy(
           headers.headers ++
-            List(
-              "Content-Type"   -> "application/x-www-form-urlencoded",
-              "charset"        -> "UTF-8",
-              "Content-Length" -> length.toString
+            Vector(
+              Request.Header("Content-Type"   -> "application/x-www-form-urlencoded"),
+              Request.Header("charset"        -> "UTF-8"),
+              Request.Header("Content-Length" -> length.toString)
             )
         )
       )

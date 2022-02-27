@@ -1,0 +1,59 @@
+package just.http.core
+
+import cats.syntax.all._
+
+import scala.annotation.tailrec
+
+/** @author Kevin Lee
+  * @since 2022-02-27
+  */
+@SuppressWarnings(Array("org.wartremover.warts.Null"))
+abstract class HttpError(request: Request, cause: Option[Throwable])
+    extends Exception(
+      show"Error when sending request - ${request.method} ${request.uri.toString}",
+      cause.orNull,
+    )
+
+object HttpError {
+
+  final case class ConnectionError(request: Request, cause: Exception)
+      extends HttpError(request, cause.some)
+
+  final case class ResponseError(request: Request, cause: Exception) extends HttpError(request, cause.some)
+
+  final case class DecodingError(request: Request, cause: Throwable)
+      extends HttpError(request, cause.some)
+
+  final case class UnexpectedStatus(request: Request, status: Status, body: Option[String])
+      extends HttpError(request, none)
+
+  def connectionError(request: Request, cause: Exception): HttpError = ConnectionError(request, cause)
+
+  def responseError(request: Request, cause: Exception): HttpError = ResponseError(request, cause)
+
+  def decodingError(request: Request, cause: Throwable): HttpError = DecodingError(request, cause)
+
+  def unexpectedStatus(request: Request, status: Status, body: Option[String]): HttpError =
+    UnexpectedStatus(request, status, body)
+
+  @tailrec
+  def otherHttpException(request: Request, ex: Exception): Option[HttpError] = ex match {
+    case e: java.net.ConnectException => connectionError(request, e).some
+    case e: java.net.UnknownHostException => connectionError(request, e).some
+    case e: java.net.MalformedURLException => connectionError(request, e).some
+    case e: java.net.NoRouteToHostException => connectionError(request, e).some
+    case e: java.net.PortUnreachableException => connectionError(request, e).some
+    case e: java.net.ProtocolException => connectionError(request, e).some
+    case e: java.net.URISyntaxException => connectionError(request, e).some
+    case e: java.net.SocketTimeoutException => responseError(request, e).some
+    case e: java.net.UnknownServiceException => responseError(request, e).some
+    case e: java.net.SocketException => responseError(request, e).some
+    case e: java.util.concurrent.TimeoutException => responseError(request, e).some
+    case e: java.io.IOException => responseError(request, e).some
+    case e =>
+      e.getCause match {
+        case ex: Exception => otherHttpException(request, ex)
+        case _ => none
+      }
+  }
+}
