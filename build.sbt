@@ -48,9 +48,12 @@ lazy val justHttp = (project in file("."))
     })
     /* } Coveralls */
   )
-  .aggregate(java)
+  .aggregate(core, jdk)
 
-lazy val java = module("jdk")
+lazy val core = module("core")
+
+lazy val jdk = module("jdk")
+  .dependsOn(core)
 
 lazy val props = new {
   val Org = "io.kevinlee"
