@@ -1,8 +1,7 @@
-package just.http.jdk
+package just.http.core
 
 import java.io.{ByteArrayOutputStream, File, FileInputStream}
 import java.nio.file.Files
-
 import scala.annotation.tailrec
 
 /** @author Kevin Lee

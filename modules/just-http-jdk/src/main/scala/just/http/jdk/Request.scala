@@ -1,5 +1,7 @@
 package just.http.jdk
 
+import just.http.core.Auth
+
 import java.net.{URI, URLEncoder}
 
 /** @author Kevin Lee
