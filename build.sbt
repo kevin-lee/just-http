@@ -20,16 +20,10 @@ ThisBuild / scmInfo      :=
 
 lazy val justHttp = (project in file("."))
   .settings(
-    name               := props.ProjectName,
-    description        := "Just HTTP Client for Scala",
-    crossScalaVersions := props.CrossScalaVersions,
-    reporterConfig     := reporterConfig
-      .value
-      .withColumnNumbers(true)
-      .withSourcePathColor(scala.Console.MAGENTA + scala.Console.UNDERLINED)
-
+    name                 := props.ProjectName,
+    description          := "Just HTTP Client for Scala",
+    crossScalaVersions   := props.CrossScalaVersions,
     /* Bintray { */
-    ,
     bintrayPackageLabels := Seq("Scala", "HTTP", "HTTP Client"),
     bintrayVcsUrl        := Some("""git@github.com:Kevin-Lee/just-http.git"""),
     licenses += ("MIT", url("http://opensource.org/licenses/MIT"))
@@ -51,8 +45,19 @@ lazy val justHttp = (project in file("."))
   .aggregate(core, jdk)
 
 lazy val core = module("core")
+  .settings(
+    libraryDependencies ++= (
+      if (scalaVersion.value.startsWith("3"))
+        List.empty
+      else
+        List(libs.newtype)
+    ) ++ libs.extras
+  )
 
 lazy val jdk = module("jdk")
+  .settings(
+    libraryDependencies ++= libs.effectieCore
+  )
   .dependsOn(core % props.IncludeTest)
 
 lazy val props = new {
@@ -68,9 +73,15 @@ lazy val props = new {
 
   val HedgehogVersion = "0.8.0"
 
-  val CatsVersion      = "2.7.0"
+  val NewtypeVersion = "0.4.4"
+
+  val CatsVersion = "2.7.0"
 
   val ArgonautVersion = "6.2.3"
+
+  val EffectieVersion = "2.0.0-beta9"
+
+  val ExtrasVersion = "0.39.0"
 
   final val IncludeTest = "compile->compile;test->test"
 }
@@ -83,9 +94,26 @@ lazy val libs = new {
     "qa.hedgehog" %% "hedgehog-sbt"    % props.HedgehogVersion % Test
   )
 
-  val cats       = "org.typelevel" %% "cats-core" % props.CatsVersion
+  lazy val newtype = "io.estatico" %% "newtype" % props.NewtypeVersion
 
-  val argonaut: ModuleID = "io.argonaut" %% "argonaut" % props.ArgonautVersion
+  lazy val cats = "org.typelevel" %% "cats-core" % props.CatsVersion
+
+  lazy val argonaut: ModuleID = "io.argonaut" %% "argonaut" % props.ArgonautVersion
+
+  lazy val effectieCore = List(
+    "io.kevinlee" %% "effectie-core"   % props.EffectieVersion,
+    "io.kevinlee" %% "effectie-syntax" % props.EffectieVersion,
+  )
+
+  lazy val effectieCe2 = List(
+    "io.kevinlee" %% "effectie-cats-effect2" % props.EffectieVersion
+  )
+
+  lazy val extras = List(
+    "io.kevinlee" %% "extras-render"    % props.ExtrasVersion,
+    "io.kevinlee" %% "extras-cats"      % props.ExtrasVersion,
+    "io.kevinlee" %% "extras-type-info" % props.ExtrasVersion
+  )
 
 }
 
