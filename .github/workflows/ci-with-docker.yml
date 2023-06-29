@@ -1,6 +1,12 @@
 name: CI + Docker Services
 
-on: [push]
+on:
+  push:
+
+  pull_request:
+    branches:
+      - main
+
 
 jobs:
 
@@ -38,6 +44,10 @@ jobs:
 
   build_scala2_13:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        scala:
+          - { version: "2.13.5", binary-version: "2.13" }
     steps:
     - uses: actions/checkout@v1
     - name: Run the Docker compose
@@ -47,19 +57,22 @@ jobs:
       uses: actions/cache@v1
       with:
         path: ~/.cache/coursier
-        key: ${{ runner.os }}-coursier-scala-2_13-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
+        key: ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
         restore-keys: |
-          ${{ runner.os }}-coursier-scala-2_13-
+          ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-
 
     - name: Cache Ivy
       uses: actions/cache@v1
       with:
         path: ~/.ivy2/cache
-        key: ${{ runner.os }}-ivy-scala-2_13-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
+        key: ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
         restore-keys: |
-          ${{ runner.os }}-ivy-scala-2_13-
+          ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-
 
-    - name: Build for Scala 2.13
+    - name: Build for Scala ${{ matrix.scala.binary-version }}
+      run: .github/workflows/sbt-build.sh ${{ matrix.scala.version }}
+
+    - if: ${{ github.event_name == 'pull_request' }}
+      uses: codecov/codecov-action@v3
       env:
-        COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
-      run: .github/workflows/sbt-build.sh 2.13.0
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

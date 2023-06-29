@@ -38,5 +38,5 @@ jobs:
       run: docker-compose -f .docker/docker-compose.yml up -d web
     - name: Build for Scala ${{ matrix.scala.version }}
       env:
-        COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web -e COVERALLS_REPO_TOKEN=${COVERALLS_REPO_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh ${{ matrix.scala.version }}
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web -e CODECOV_TOKEN=${CODECOV_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh ${{ matrix.scala.version }}

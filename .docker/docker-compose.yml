@@ -13,7 +13,7 @@ services:
 
   app-test:
     container_name: sbt-project
-    image: ghcr.io/kevin-lee/sbt-java11:main
+    image: ghcr.io/kevin-lee/sbt-java11-codecov:main
 # Uncomment the following line for local Docker build instead of using the image from Docker Hub
 #    build: "sbt-project"
 # Uncomment if access to the project root is required in sbt-project/Dockerfile build
