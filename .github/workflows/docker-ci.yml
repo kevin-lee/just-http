@@ -24,6 +24,11 @@ jobs:
 
   build_scala2_13:
     runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        scala:
+          - { version: "2.13.5" }
     steps:
     - uses: actions/checkout@v1
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
@@ -31,7 +36,7 @@ jobs:
 #      run: docker-compose -f .docker/docker-compose.yml build
     - name: Run the Docker compose
       run: docker-compose -f .docker/docker-compose.yml up -d web
-    - name: Build for Scala 2.13
+    - name: Build for Scala ${{ matrix.scala.version }}
       env:
         COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web -e COVERALLS_REPO_TOKEN=${COVERALLS_REPO_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh 2.13.0
+      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web -e COVERALLS_REPO_TOKEN=${COVERALLS_REPO_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh ${{ matrix.scala.version }}

@@ -20,8 +20,6 @@ else
     sbt -d -J-Xmx2048m "; ++ ${scala_version}!; clean; coverage; test; coverageReport; coverageAggregate; package"
   fi
 
-  sbt -d -J-Xmx2048m "; ++ ${scala_version}!; coveralls"
-
   echo "============================================"
   echo "Building projects: Done"
   echo "============================================"

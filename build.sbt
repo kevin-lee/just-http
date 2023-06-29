@@ -23,13 +23,7 @@ lazy val justHttp = (project in file("."))
     name                 := props.ProjectName,
     description          := "Just HTTP Client for Scala",
     crossScalaVersions   := props.CrossScalaVersions,
-    /* Bintray { */
-    bintrayPackageLabels := Seq("Scala", "HTTP", "HTTP Client"),
-    bintrayVcsUrl        := Some("""git@github.com:Kevin-Lee/just-http.git"""),
-    licenses += ("MIT", url("http://opensource.org/licenses/MIT"))
-    /* } Bintray */
-
-    ,
+    licenses += ("MIT", url("http://opensource.org/licenses/MIT")),
     console / initialCommands := """import kevinlee.http._"""
 
     /* Coveralls { */
@@ -167,6 +161,5 @@ def module(projectName: String): Project = {
       fork := true,
       Compile / compile / wartremoverErrors ++= commonWarts,
       Test / compile / wartremoverErrors ++= commonWarts,
-      testFrameworks ++= Seq(TestFramework("hedgehog.sbt.Framework"))
     )
 }
