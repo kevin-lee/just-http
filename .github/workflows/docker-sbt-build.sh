@@ -17,10 +17,12 @@ else
   export CI_BRANCH="${GITHUB_REF#refs/heads/}"
   if [[ "$CI_BRANCH" == "master" || "$CI_BRANCH" == "release" ]]
   then
-    sbt -J-Xmx2048m "; ++ ${SCALA_VERSION}!; clean; coverage; test; coverageReport; coverageAggregate"
+    sbt -J-Xmx2048m ++${SCALA_VERSION}! clean coverage test coverageReport coverageAggregate
+    /codecov --token ${CODECOV_TOKEN}
     sbt -J-Xmx2048m "; ++ ${SCALA_VERSION}!; clean; packagedArtifacts"
   else
-    sbt -J-Xmx2048m "; ++ ${SCALA_VERSION}!; clean; coverage; test; coverageReport; coverageAggregate; package"
+    sbt -J-Xmx2048m ++${SCALA_VERSION}! clean coverage test coverageReport coverageAggregate package
+    /codecov --token ${CODECOV_TOKEN}
   fi
 
 
