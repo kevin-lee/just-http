@@ -1,8 +1,8 @@
 package just.http.core
 
 import cats.syntax.all._
+import just.http.core.Constants.charsets
 
-import java.nio.charset.StandardCharsets
 import java.util.Base64
 
 /** @author Kevin Lee
@@ -28,9 +28,15 @@ object Auth {
       Some(basic.credentials)
   }
 
-  def basic(credentials: String): Auth                  = new Basic(credentials)
+  def basic(credentials: String): Auth = new Basic(credentials)
+
   def toBasic(username: String, password: String): Auth =
-    basic(new String(Base64.getEncoder.encode(s"$username:$password".getBytes(StandardCharsets.UTF_8))))
+    basic(
+      new String(
+        Base64.getEncoder.encode(s"$username:$password".getBytes(charsets.Utf8)),
+        charsets.Utf8
+      )
+    )
 
   def toHeader(auth: Auth): (String, String) = auth match {
     case Basic(credentials) =>

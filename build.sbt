@@ -59,13 +59,13 @@ lazy val props = new {
 
   val ProjectName = "just-http"
 
-  val ProjectScalaVersion = "2.13.5"
+  val ProjectScalaVersion = "2.13.11"
 
-  val CrossScalaVersions: Seq[String] = Seq("2.12.13", ProjectScalaVersion)
+  val CrossScalaVersions: Seq[String] = Seq("2.12.18", ProjectScalaVersion)
 
   val ProjectVersion = "0.1.0-SNAPSHOT"
 
-  val HedgehogVersion = "0.8.0"
+  val HedgehogVersion = "0.10.1"
 
   val NewtypeVersion = "0.4.4"
 

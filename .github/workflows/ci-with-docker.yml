@@ -16,7 +16,7 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.12.10", binary-version: "2.12" }
+          - { version: "2.12.18", binary-version: "2.12" }
 
     steps:
     - uses: actions/checkout@v1
@@ -47,7 +47,7 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.13.5", binary-version: "2.13" }
+          - { version: "2.13.11", binary-version: "2.13" }
     steps:
     - uses: actions/checkout@v1
     - name: Run the Docker compose

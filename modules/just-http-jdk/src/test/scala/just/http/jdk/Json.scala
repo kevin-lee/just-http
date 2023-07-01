@@ -4,6 +4,7 @@ import argonaut._
 import Argonaut._
 import cats.syntax.all._
 import just.http.core.Body
+import just.http.core.Constants.charsets
 
 /** @author Kevin Lee
   * @since 2019-10-04
@@ -27,7 +28,7 @@ object Json {
   final case class Response(query: Query, params: Params, headers: Option[Headers])
 
   def decodeBody[A](body: Body, decoder: DecodeJson[A]): Either[String, A] =
-    Parse.decodeEither(new String(body.bytes))(decoder)
+    Parse.decodeEither(new String(body.bytes, charsets.Utf8))(decoder)
 
   def decodeResponse(json: String): Either[String, Response] =
     Parse.decodeEither(json)(Json.responseDecoder)

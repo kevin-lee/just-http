@@ -1,11 +1,13 @@
 package just.http.jdk
 
-import Connection.HttpConnection
 import cats.syntax.all._
 import just.http.CrossVersion.JavaConverters._
+import just.http.core.Constants.charsets
 import just.http.core.{Body, IoUtil, Status}
+import just.http.jdk.Connection.HttpConnection
 
 import java.io.{ByteArrayOutputStream, InputStream}
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2019-04-17
@@ -24,7 +26,7 @@ object Response {
         .headers
         .find {
           case (n, _) =>
-            Option(n).map(_.toLowerCase) === Option(name).map(_.toLowerCase)
+            Option(n).map(_.toLowerCase(Locale.ENGLISH)) === Option(name).map(_.toLowerCase(Locale.ENGLISH))
         }
         .map(_._2)
 
@@ -73,7 +75,7 @@ object Response {
             IoUtil.tryWith(_) { input =>
               IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
                 IoUtil.transfer(8192, input, output)
-                new String(output.toByteArray)
+                new String(output.toByteArray, charsets.Utf8)
               }
             }
           }
