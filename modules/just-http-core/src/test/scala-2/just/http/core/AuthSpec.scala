@@ -2,6 +2,7 @@ package just.http.core
 
 import hedgehog.runner._
 import hedgehog._
+import just.http.core.Constants.charsets
 
 import java.util.Base64
 
@@ -22,7 +23,7 @@ object AuthSpec extends Properties {
     val auth = Auth.toBasic(username, password)
     auth match {
       case Auth.Basic(credentials) =>
-        new String(Base64.getDecoder.decode(credentials)) ==== s"$username:$password"
+        new String(Base64.getDecoder.decode(credentials), charsets.Utf8) ==== s"$username:$password"
     }
   }
 

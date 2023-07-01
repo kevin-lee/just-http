@@ -26,7 +26,7 @@ object Gens {
     Gen.string(Gen.unicodeAll, Range.linear(min, max))
 
   def genUnicodeStringWithCharset(charset: Charset, min: Int, max: Int): Gen[String] =
-    Gen.string(Gen.unicodeAll, Range.linear(min, max)).map(s => new String(s.getBytes(charset)))
+    Gen.string(Gen.unicodeAll, Range.linear(min, max)).map(s => new String(s.getBytes(charset), charset))
 
   def genDifferentStringPair: Gen[(String, String)] = for {
     x <- genUnicodeString(0, 100)

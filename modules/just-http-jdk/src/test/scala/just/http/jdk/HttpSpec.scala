@@ -10,12 +10,16 @@ import just.http.core.Gens.ListLength
 import Request.Params
 import just.http.core.{Auth, FileUtil, Gens, Status}
 
-import scala.concurrent.ExecutionContext.Implicits.global
+import java.util.Locale
+import scala.concurrent.ExecutionContext
 
 /** @author Kevin Lee
   * @since 2019-05-26
   */
 object HttpSpec extends Properties {
+  @SuppressWarnings(Array("org.wartremover.warts.GlobalExecutionContext"))
+  implicit val executionContext: ExecutionContext = scala.concurrent.ExecutionContext.Implicits.global
+
   val nTimes: Int = 100
 
   val hostname: String = sys.env.getOrElse("TEST_HOSTNAME", "localhost")
@@ -576,9 +580,9 @@ object HttpSpec extends Properties {
           case (`theNull`, vs) =>
             (theNull, vs)
           case (k, vs) =>
-            (k.toLowerCase(), vs.sorted)
+            (k.toLowerCase(Locale.ENGLISH), vs.sorted)
         },
-        expected.map { case (k, vs) => (k.toLowerCase(), vs.sorted) }
+        expected.map { case (k, vs) => (k.toLowerCase(Locale.ENGLISH), vs.sorted) }
       )((actual, expectedHeaders) => expectedHeaders.forall(actual.contains))
     )
   }

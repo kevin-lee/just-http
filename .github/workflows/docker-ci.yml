@@ -10,7 +10,7 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.12.10" }
+          - { version: "2.12.18" }
 
     steps:
     - uses: actions/checkout@v1
@@ -28,7 +28,7 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.13.5" }
+          - { version: "2.13.11" }
     steps:
     - uses: actions/checkout@v1
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub

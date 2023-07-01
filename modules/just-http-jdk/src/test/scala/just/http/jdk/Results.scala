@@ -3,13 +3,16 @@ package just.http.jdk
 import argonaut.DecodeJson
 import hedgehog._
 import just.http.core.Body
+import just.http.core.Constants.charsets
+
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2019-10-04
   */
 object Results {
   def assertResponse(actual: Body, expected: Json.Response): Result = {
-    val bodyString = new String(actual.bytes)
+    val bodyString = new String(actual.bytes, charsets.Utf8)
     Json.decodeResponse(bodyString) match {
       case Right(Json.Response(query, params, maybeHeaders)) =>
         val querySorted  = query.query.sorted
@@ -61,8 +64,8 @@ object Results {
           .log(s"actual: ${actual.toString}")
           .log(s"expected: ${expected.toString}")
       case (Some(actualHeaders), expected) =>
-        val actualHeadersWithLowerCaseKeys   = actualHeaders.headers.map(x => (x._1.toLowerCase, x._2))
-        val expectedHeadersWithLowerCaseKeys = expected.headers.map(x => (x._1.toLowerCase, x._2))
+        val actualHeadersWithLowerCaseKeys   = actualHeaders.headers.map(x => (x._1.toLowerCase(Locale.ENGLISH), x._2))
+        val expectedHeadersWithLowerCaseKeys = expected.headers.map(x => (x._1.toLowerCase(Locale.ENGLISH), x._2))
         Result.diffNamed(
           "actual should contain all expected headers",
           actualHeadersWithLowerCaseKeys,
