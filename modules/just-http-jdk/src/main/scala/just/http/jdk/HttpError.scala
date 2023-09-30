@@ -1,6 +1,7 @@
 package just.http.jdk
 
 import cats.syntax.all._
+import just.http.core.Request
 
 import java.io.IOException
 import java.net.{URI, URISyntaxException, URLConnection}

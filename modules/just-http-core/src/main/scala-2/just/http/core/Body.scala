@@ -11,3 +11,6 @@ final case class Body(bytes: Array[Byte]) {
       false
   }
 }
+object Body {
+  def empty: Body = Body(Array.empty)
+}

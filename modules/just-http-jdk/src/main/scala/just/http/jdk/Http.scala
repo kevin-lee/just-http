@@ -1,9 +1,12 @@
 package just.http.jdk
 
 import just.http.CrossVersion
+import just.http.core.Body
 import just.http.core.Constants.charsets
+//import just.http.jdk.{Request => _}
 import just.http.core.{IoUtil, Status}
-import just.http.jdk.Request.Params
+import just.http.core.Request
+import just.http.core.Request.Params
 
 import java.io.{DataOutputStream, InputStream}
 import java.net.URI
@@ -13,8 +16,8 @@ import java.net.URI
   */
 object Http extends CrossVersion {
 
-  def request(request: Request, params: Params): Either[HttpError, Response] = request match {
-    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers) =>
+  def request(request: Request): Either[HttpError, Response] = request match {
+    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers, params, body) =>
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection    <- Connection.toHttpConnection(uriWithParams)
@@ -23,20 +26,20 @@ object Http extends CrossVersion {
         response <- Response.fromConnectionToResponse(connection)
       } yield response
 
-    case Request(uri, Request.Method.Post, headers) =>
+    case Request(uri, Request.Method.Post, headers, params, body) =>
       processNonGetMethod(uri, NonGetMethod.post, params, headers)
 
-    case Request(uri, Request.Method.Put, headers) =>
+    case Request(uri, Request.Method.Put, headers, params, body) =>
       processNonGetMethod(uri, NonGetMethod.put, params, headers)
 
-    case Request(uri, Request.Method.Delete, headers) =>
+    case Request(uri, Request.Method.Delete, headers, params, body) =>
       processNonGetMethod(uri, NonGetMethod.delete, params, headers)
   }
 
-  def download[A](request: Request, params: Params)(
+  def download[A](request: Request)(
     downloadHandler: (URI, Response.Headers, InputStream) => A
   ): Either[HttpError, A] = request match {
-    case Request(uri, Request.Method.Get, headers) =>
+    case Request(uri, Request.Method.Get, headers, params, _) =>
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection    <- Connection.toHttpConnection(uriWithParams)
@@ -45,7 +48,7 @@ object Http extends CrossVersion {
         r <- Response.fromConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
       } yield r
 
-    case Request(uri, Request.Method.Post, headers) =>
+    case Request(uri, Request.Method.Post, headers, params, _) =>
       processNonGetMethodWithResponseHandler(uri, NonGetMethod.post, params, headers)((_, headers, input) =>
         downloadHandler(uri, headers, input)
       )
@@ -91,7 +94,7 @@ object Http extends CrossVersion {
   ): Either[HttpError, A] =
     Connection.toHttpConnection(uri).flatMap { connection =>
       Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
-      val byteParams = Request.buildParams(params).getBytes(charsets.Utf8)
+      val byteParams = Connection.buildParams(params).getBytes(charsets.Utf8)
       val length     = byteParams.length
       Connection.setRequestHeaders(
         connection,
@@ -120,7 +123,7 @@ object Http extends CrossVersion {
   def headWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
     for {
       uri      <- Connection.uri(url)
-      response <- request(Request(uri, Request.Method.head, headers), params)
+      response <- request(Request(uri, Request.Method.head, headers, params, Body.empty))
     } yield response
 
   def get(url: String, params: Params): Either[HttpError, Response] =
@@ -129,7 +132,7 @@ object Http extends CrossVersion {
   def getWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
     for {
       uri      <- Connection.uri(url)
-      response <- request(Request(uri, Request.Method.get, headers), params)
+      response <- request(Request(uri, Request.Method.get, headers, params, Body.empty))
     } yield response
 
   def post(url: String, params: Params): Either[HttpError, Response] =
@@ -138,7 +141,7 @@ object Http extends CrossVersion {
   def postWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
     for {
       uri      <- Connection.uri(url)
-      response <- request(Request(uri, Request.Method.post, headers), params)
+      response <- request(Request(uri, Request.Method.post, headers, params, Body.empty))
     } yield response
 
   def put(url: String, params: Params): Either[HttpError, Response] =
@@ -147,7 +150,7 @@ object Http extends CrossVersion {
   def putWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
     for {
       uri      <- Connection.uri(url)
-      response <- request(Request(uri, Request.Method.put, headers), params)
+      response <- request(Request(uri, Request.Method.put, headers, params, Body.empty))
     } yield response
 
   def delete(url: String, params: Params): Either[HttpError, Response] =
@@ -156,7 +159,7 @@ object Http extends CrossVersion {
   def deleteWithHeaders(url: String, headers: Request.Headers, params: Params): Either[HttpError, Response] =
     for {
       uri      <- Connection.uri(url)
-      response <- request(Request(uri, Request.Method.delete, headers), params)
+      response <- request(Request(uri, Request.Method.delete, headers, params, Body.empty))
     } yield response
 
 }

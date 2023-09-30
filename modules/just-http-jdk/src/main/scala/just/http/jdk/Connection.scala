@@ -4,7 +4,9 @@ import java.io.IOException
 import java.net._
 import javax.net.ssl.HttpsURLConnection
 import cats.syntax.all._
-import Request.Params
+import just.http.core.Request
+import just.http.core.Request.Params
+import just.http.core.Request.Param
 
 import java.util.Locale
 
@@ -29,9 +31,23 @@ object Connection {
         HttpError.uriSyntaxError(uri, ex).asLeft
     }
 
+  def urlEncodeWithUtf8(params: List[Param]): List[(String, String)] =
+    params.map {
+      case Param(key, value) =>
+        (
+          URLEncoder.encode(key, "UTF-8").replace("+", "%20"),
+          URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        )
+    }
+  def buildParams(params: Params): String                            =
+    (for {
+      (encodedName, encodedValue) <- urlEncodeWithUtf8(params.params)
+      if encodedName.nonEmpty
+    } yield s"$encodedName=$encodedValue").mkString("&")
+
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
   def uriWithParams(uri: URI, params: Params): Either[HttpError, URI] = {
-    val query = Request.buildParams(params)
+    val query = buildParams(params)
     try {
       new URI(
         uri.getScheme,

@@ -4,11 +4,11 @@ import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
 import just.http.core.Gens.ListRange
-import just.http.core.{Auth, FileUtil, Gens, Status}
-import just.http.jdk.Request.Params
+import just.http.core.{Auth, Body, FileUtil, Gens, Request, Status}
+import just.http.core.Request.Params
 
 import java.io.File
-import java.net.URLEncoder
+import java.net.{URI, URLEncoder}
 import java.util.Locale
 import scala.concurrent.ExecutionContext
 
@@ -69,9 +69,10 @@ object HttpSpec extends Properties {
   def testHttpGetWithParams: Property = for {
     params <- Gens
                 .genUniqueUnicodeStringPairs(5, 10, ListRange((0, 10)))
+                .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
-    val query  = Request.urlEncodeWithUtf8(params)
+    val query  = Connection.urlEncodeWithUtf8(params)
     val result = TestUtil.getResponse(Http.get(s"http://$hostname:8000/get", Params(params)))
     result match {
       case Right(res) =>
@@ -121,9 +122,10 @@ object HttpSpec extends Properties {
                  .log("headers")
     params  <- Gens
                  .genUniqueUnicodeStringPairs(5, 10, ListRange((0, 10)))
+                 .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
-    val query  = Request.urlEncodeWithUtf8(params)
+    val query  = Connection.urlEncodeWithUtf8(params)
     val result = TestUtil.getResponse(
       Http.getWithHeaders(s"http://$hostname:8000/get", Request.Headers(headers), Params(params))
     )
@@ -149,15 +151,18 @@ object HttpSpec extends Properties {
     username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
     password <- Gen.string(Gen.alphaNum, Range.linear(6, 26)).log("password")
   } yield {
-    val url = s"http://$hostname:8000/basic-auth/$username/$password"
+    val url     = URI.create(s"http://$hostname:8000/basic-auth/$username/$password")
+    val request = Request(
+      url,
+      Request.Method.get,
+      Request.Headers(List(Auth.toHeader(Auth.toBasic(username, password)))),
+      Params.empty,
+      Body.empty
+    )
 
-    (for {
-      request <- Request.get(url)
-      requestWithAuth = Request.withAuth(request, Auth.toBasic(username, password))
-      result <- TestUtil.getResponse(
-                  Http.request(requestWithAuth, Params.empty)
-                )
-    } yield result) match {
+    TestUtil.getResponse(
+      Http.request(request)
+    ) match {
       case Right(res) =>
         Result.all(
           List(
@@ -179,8 +184,8 @@ object HttpSpec extends Properties {
     } yield FileUtil.runWithCleanUp("just-http-download-") { tmpDir =>
       (for {
         uri <- Connection.uri(s"http://$hostname:8000/bytes/${n.toString}")
-        request = Request(uri, Request.Method.get, Request.Headers.empty)
-        response <- TestUtil.getResponse(Http.download(request, Params.empty) { (uri, headers, input) =>
+        request = Request(uri, Request.Method.get, Request.Headers.empty, Request.Params.empty, Body.empty)
+        response <- TestUtil.getResponse(Http.download(request) { (uri, headers, input) =>
                       Download.download(Download.FileDownload(tmpDir, filename.some), uri, headers, 32)(input)
                     })
       } yield response) match {
@@ -222,6 +227,7 @@ object HttpSpec extends Properties {
                 .log("query")
     params <- Gens
                 .genUniqueUnicodeStringPairs(10, 20, ListRange((0, 10)))
+                .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.post(s"http://$hostname:8000/post${toQueryString(query)}", Params(params)))
@@ -230,7 +236,7 @@ object HttpSpec extends Properties {
         Result.all(
           List(
             (res.status ==== Status(200)).log("status ==== 200"),
-            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params), None))
+            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params.map(_.value)), None))
           )
         )
       case Left(error) =>
@@ -276,6 +282,7 @@ object HttpSpec extends Properties {
                  .log("headers")
     params  <- Gens
                  .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10)))
+                 .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
     val result = TestUtil.getResponse(
@@ -289,7 +296,8 @@ object HttpSpec extends Properties {
             (res.status ==== Status(200)).log("status ==== 200"),
             Results.assertResponse(
               res.body,
-              Json.Response(Json.Query(query), Json.Params(params), Json.Headers(headers.map(_.value)).some)
+              Json
+                .Response(Json.Query(query), Json.Params(params.map(_.value)), Json.Headers(headers.map(_.value)).some)
             )
           )
         )
@@ -321,6 +329,7 @@ object HttpSpec extends Properties {
                 .log("query")
     params <- Gens
                 .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10)))
+                .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
 
@@ -330,7 +339,7 @@ object HttpSpec extends Properties {
         Result.all(
           List(
             (res.status ==== Status(200)).log("status ==== 200"),
-            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params), None))
+            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params.map(_.value)), None))
           )
         )
       case Left(error) =>
@@ -375,6 +384,7 @@ object HttpSpec extends Properties {
                  .log("headers")
     params  <- Gens
                  .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10)))
+                 .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
     val result = TestUtil.getResponse(
@@ -387,7 +397,8 @@ object HttpSpec extends Properties {
             (res.status ==== Status(200)).log("status ==== 200"),
             Results.assertResponse(
               res.body,
-              Json.Response(Json.Query(query), Json.Params(params), Json.Headers(headers.map(_.value)).some)
+              Json
+                .Response(Json.Query(query), Json.Params(params.map(_.value)), Json.Headers(headers.map(_.value)).some)
             )
           )
         )
@@ -419,6 +430,7 @@ object HttpSpec extends Properties {
                 .log("query")
     params <- Gens
                 .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10)))
+                .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
     val result =
@@ -428,7 +440,7 @@ object HttpSpec extends Properties {
         Result.all(
           List(
             (res.status ==== Status(200)).log("status ==== 200"),
-            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params), None))
+            Results.assertResponse(res.body, Json.Response(Json.Query(query), Json.Params(params.map(_.value)), None))
           )
         )
       case Left(error) =>
@@ -473,6 +485,7 @@ object HttpSpec extends Properties {
                  .log("headers")
     params  <- Gens
                  .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10)))
+                 .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
     val result = TestUtil.getResponse(
@@ -489,7 +502,8 @@ object HttpSpec extends Properties {
             (res.status ==== Status(200)).log("status ==== 200"),
             Results.assertResponse(
               res.body,
-              Json.Response(Json.Query(query), Json.Params(params), Json.Headers(headers.map(_.value)).some)
+              Json
+                .Response(Json.Query(query), Json.Params(params.map(_.value)), Json.Headers(headers.map(_.value)).some)
             )
           )
         )
@@ -519,6 +533,7 @@ object HttpSpec extends Properties {
   def testHttpHeadWithParams: Property = for {
     params <- Gens
                 .genUniqueUnicodeStringPairs(5, 5, ListRange((0, 10)))
+                .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
     val result = TestUtil.getResponse(Http.head(s"http://$hostname:8000/get", Params(params)))
@@ -565,6 +580,7 @@ object HttpSpec extends Properties {
                  .log("headers")
     params  <- Gens
                  .genUniqueUnicodeStringPairs(10, 10, ListRange((0, 5)))
+                 .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
     val result = TestUtil.getResponse(
