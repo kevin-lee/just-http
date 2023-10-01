@@ -1,21 +1,30 @@
 package just.http.jdk
 
+import cats.syntax.all._
+import just.http.core.Request
+
 import java.io.IOException
 import java.net.{URI, URISyntaxException, URLConnection}
 
 /** @author Kevin Lee
   * @since 2019-05-26
   */
-sealed trait HttpError
+@SuppressWarnings(Array("org.wartremover.warts.Null"))
+abstract class HttpError(cause: Option[Throwable])
+    extends Exception(
+      show"Error: ${cause.map(_.getMessage)}",
+      cause.orNull,
+    )
 
 object HttpError {
-  final case class UnsupportedUrlConnection(urlConnection: URLConnection) extends HttpError
-  final case class UriSyntaxError(uri: String, uriSyntaxException: URISyntaxException) extends HttpError
-  final case class NonAbsoluteUri(uri: URI) extends HttpError
-  final case class MalformedUrl(uri: URI, message: String) extends HttpError
-  final case class IoError(ioException: IOException) extends HttpError
-  final case class ServerError(nonFatal: Throwable) extends HttpError
-  final case class UnsupportedMethod(request: Request) extends HttpError
+  final case class UnsupportedUrlConnection(urlConnection: URLConnection) extends HttpError(none)
+  final case class UriSyntaxError(uri: String, uriSyntaxException: URISyntaxException)
+      extends HttpError(uriSyntaxException.some)
+  final case class NonAbsoluteUri(uri: URI) extends HttpError(none)
+  final case class MalformedUrl(uri: URI, message: String) extends HttpError(none)
+  final case class IoError(ioException: IOException) extends HttpError(ioException.some)
+  final case class ServerError(nonFatal: Throwable) extends HttpError(nonFatal.some)
+  final case class UnsupportedMethod(request: Request) extends HttpError(none)
 
   def unsupportedUrlConnection(urlConnection: URLConnection): HttpError =
     UnsupportedUrlConnection(urlConnection)

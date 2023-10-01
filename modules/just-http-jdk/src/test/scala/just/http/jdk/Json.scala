@@ -4,7 +4,7 @@ import argonaut._
 import Argonaut._
 import cats.syntax.all._
 import just.http.core.Body
-import just.http.core.Constants.charsets
+import just.http.core.Constants._
 
 /** @author Kevin Lee
   * @since 2019-10-04

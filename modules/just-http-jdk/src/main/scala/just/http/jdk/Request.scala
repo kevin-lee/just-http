@@ -1,74 +1,50 @@
 package just.http.jdk
 
-import just.http.core.Auth
-
-import java.net.{URI, URLEncoder}
-
-/** @author Kevin Lee
-  * @since 2019-04-17
-  */
-final case class Request(uri: URI, method: Request.Method, headers: Request.Headers)
-
-object Request {
-
-  def get(url: String): Either[HttpError, Request] =
-    Connection.uri(url).map(uri => Request(uri, Method.get, Headers.empty))
-
-  def withAuth(request: Request, auth: Auth): Request =
-    request.copy(headers = Headers.add(request.headers, Auth.toHeader(auth)))
-
-  sealed trait Method
-
-  object Method {
-    case object Get extends Method
-    case object Post extends Method
-    case object Put extends Method
-    case object Delete extends Method
-    case object Head extends Method
-
-    def get: Method    = Get
-    def post: Method   = Post
-    def put: Method    = Put
-    def delete: Method = Delete
-    def head: Method   = Head
-
-    def render(method: Method): String = method match {
-      case Get => "GET"
-      case Post => "POST"
-      case Put => "PUT"
-      case Delete => "DELETE"
-      case Head => "HEAD"
-    }
-  }
-
-  final case class Headers(headers: List[(String, String)])
-
-  object Headers {
-
-    def empty: Headers = Headers(List.empty)
-
-    def add(headers: Headers, header: (String, String)): Headers =
-      headers.copy(header :: headers.headers)
-  }
-
-  final case class Params(params: List[(String, String)]) extends AnyVal
-  object Params {
-    def empty: Params = Params(List.empty)
-  }
-
-  def urlEncodeWithUtf8(keyValuePairs: List[(String, String)]): List[(String, String)] =
-    keyValuePairs.map {
-      case (key, value) =>
-        (
-          URLEncoder.encode(key, "UTF-8").replace("+", "%20"),
-          URLEncoder.encode(value, "UTF-8").replace("+", "%20")
-        )
-    }
-
-  def buildParams(params: Params): String =
-    (for {
-      (encodedName, encodedValue) <- urlEncodeWithUtf8(params.params)
-      if encodedName.nonEmpty
-    } yield s"$encodedName=$encodedValue").mkString("&")
-
-}
+//import just.http.core.Auth
+//import just.http.core.Request.{Headers, Method}
+//
+//import java.net.{URI, URLEncoder}
+//
+///** @author Kevin Lee
+//  * @since 2019-04-17
+//  */
+//final case class Request(uri: URI, method: Method, headers: Headers)
+//
+//object Request {
+//
+//  type Method = just.http.core.Request.Method
+//  val Method: just.http.core.Request.Method.type = just.http.core.Request.Method
+//
+//  type Header = just.http.core.Request.Header
+//  val Header: just.http.core.Request.Header.type = just.http.core.Request.Header
+//
+//  type Headers = just.http.core.Request.Headers
+//  val Headers: just.http.core.Request.Headers.type = just.http.core.Request.Headers
+//
+//  def get(url: String): Either[HttpError, Request] =
+//    Connection.uri(url).map(uri => Request(uri, Method.get, Headers.empty))
+//
+//  def withAuth(request: Request, auth: Auth): Request =
+//    request.copy(headers = request.headers :+ Auth.toHeader(auth))
+//
+//  final case class Params(params: List[(String, String)]) extends AnyVal
+//  object Params {
+//    def empty: Params = Params(List.empty)
+//  }
+//
+//  def urlEncodeWithUtf8(keyValuePairs: List[(String, String)]): List[(String, String)] =
+//    keyValuePairs.map {
+//      case (key, value) =>
+//        (
+//          URLEncoder.encode(key, "UTF-8").replace("+", "%20"),
+//          URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+//        )
+//    }
+//
+//  def buildParams(params: Params): String =
+//    (for {
+//      (encodedName, encodedValue) <- urlEncodeWithUtf8(params.params)
+//      if encodedName.nonEmpty
+//    } yield s"$encodedName=$encodedValue").mkString("&")
+//
+//}

@@ -35,7 +35,7 @@ object AuthSpec extends Properties {
     auth match {
       case Auth.Basic(credentials) =>
         Auth.toHeader(auth) match {
-          case (name, value) =>
+          case Request.Header(name, value) =>
             name ==== "Authorization" and value ==== s"Basic $credentials"
         }
     }

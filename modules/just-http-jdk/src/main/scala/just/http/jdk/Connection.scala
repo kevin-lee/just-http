@@ -1,12 +1,14 @@
 package just.http.jdk
 
-import cats.syntax.all._
-import just.http.jdk.Request.Params
-
 import java.io.IOException
 import java.net._
-import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
+import cats.syntax.all._
+import just.http.core.Request
+import just.http.core.Request.Params
+import just.http.core.Request.Param
+
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2019-05-26
@@ -29,9 +31,23 @@ object Connection {
         HttpError.uriSyntaxError(uri, ex).asLeft
     }
 
+  def urlEncodeWithUtf8(params: List[Param]): List[(String, String)] =
+    params.map {
+      case Param(key, value) =>
+        (
+          URLEncoder.encode(key, "UTF-8").replace("+", "%20"),
+          URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        )
+    }
+  def buildParams(params: Params): String                            =
+    (for {
+      (encodedName, encodedValue) <- urlEncodeWithUtf8(params.params)
+      if encodedName.nonEmpty
+    } yield s"$encodedName=$encodedValue").mkString("&")
+
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
   def uriWithParams(uri: URI, params: Params): Either[HttpError, URI] = {
-    val query = Request.buildParams(params)
+    val query = buildParams(params)
     try {
       new URI(
         uri.getScheme,
@@ -91,10 +107,10 @@ object Connection {
 
   def setRequestHeaders(connection: HttpConnection, headers: Request.Headers): Unit =
     headers.headers.foreach {
-      case (name, value) if name.nonEmpty =>
+      case Request.Header(name, value) if name.nonEmpty =>
         connection.httpUrlConnection.setRequestProperty(name.toLowerCase(Locale.ENGLISH), value)
 
-      case (_, _) =>
+      case Request.Header(name, value) =>
         ()
     }
 }
