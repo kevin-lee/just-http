@@ -4,13 +4,13 @@ import just.semver.SemVer
 import SemVer.{Major, Minor}
 
 ThisBuild / scalaVersion := props.ProjectScalaVersion
-ThisBuild / version      := props.ProjectVersion
+ThisBuild / version := props.ProjectVersion
 ThisBuild / organization := props.Org
-ThisBuild / developers   := List(
+ThisBuild / developers := List(
   Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
 )
-ThisBuild / homepage     := Some(url("https://github.com/Kevin-Lee/just-http"))
-ThisBuild / scmInfo      :=
+ThisBuild / homepage := Some(url("https://github.com/Kevin-Lee/just-http"))
+ThisBuild / scmInfo :=
   Some(
     ScmInfo(
       url("https://github.com/Kevin-Lee/just-http"),
@@ -20,9 +20,9 @@ ThisBuild / scmInfo      :=
 
 lazy val justHttp = (project in file("."))
   .settings(
-    name                 := props.ProjectName,
-    description          := "Just HTTP Client for Scala",
-    crossScalaVersions   := props.CrossScalaVersions,
+    name := props.ProjectName,
+    description := "Just HTTP Client for Scala",
+    crossScalaVersions := props.CrossScalaVersions,
     licenses += ("MIT", url("http://opensource.org/licenses/MIT")),
     console / initialCommands := """import kevinlee.http._"""
 
@@ -50,7 +50,12 @@ lazy val core = module("core")
 
 lazy val jdk = module("jdk")
   .settings(
-    libraryDependencies ++= libs.effectieCore
+    libraryDependencies ++=
+      libs.effectieCore ++
+        libs.effectieCe2.map(_ % Test) ++
+        List(
+          libs.extrasTestingToolsEffectie
+        )
   )
   .dependsOn(core % props.IncludeTest)
 
@@ -108,6 +113,8 @@ lazy val libs = new {
     "io.kevinlee" %% "extras-cats"      % props.ExtrasVersion,
     "io.kevinlee" %% "extras-type-info" % props.ExtrasVersion
   )
+
+  lazy val extrasTestingToolsEffectie = "io.kevinlee" %% "extras-testing-tools-effectie" % props.ExtrasVersion % Test
 
 }
 
