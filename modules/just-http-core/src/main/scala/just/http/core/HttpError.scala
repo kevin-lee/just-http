@@ -10,24 +10,26 @@ import scala.annotation.tailrec
 @SuppressWarnings(Array("org.wartremover.warts.Null"))
 abstract class HttpError(request: Request, cause: Option[Throwable])
     extends Exception(
-      show"Error when sending request - ${request.method} ${request.uri.toString}",
+      show"Error when sending: ${request.method} ${request.uri.toString}",
       cause.orNull,
     )
 
 object HttpError {
 
-  final case class ConnectionError(request: Request, cause: Exception)
-      extends HttpError(request, cause.some)
+  final case class ConnectionError(request: Request, cause: Exception) extends HttpError(request, cause.some)
+
+  final case class TimeoutError(request: Request, cause: Exception) extends HttpError(request, cause.some)
 
   final case class ResponseError(request: Request, cause: Exception) extends HttpError(request, cause.some)
 
-  final case class DecodingError(request: Request, cause: Throwable)
-      extends HttpError(request, cause.some)
+  final case class DecodingError(request: Request, cause: Throwable) extends HttpError(request, cause.some)
 
   final case class UnexpectedStatus(request: Request, status: Status, body: Option[String])
       extends HttpError(request, none)
 
   def connectionError(request: Request, cause: Exception): HttpError = ConnectionError(request, cause)
+
+  def timeoutError(request: Request, cause: Exception): HttpError = TimeoutError(request, cause)
 
   def responseError(request: Request, cause: Exception): HttpError = ResponseError(request, cause)
 
@@ -45,10 +47,13 @@ object HttpError {
     case e: java.net.PortUnreachableException => connectionError(request, e).some
     case e: java.net.ProtocolException => connectionError(request, e).some
     case e: java.net.URISyntaxException => connectionError(request, e).some
-    case e: java.net.SocketTimeoutException => responseError(request, e).some
+
+    case e: java.util.concurrent.TimeoutException => timeoutError(request, e).some
+    case e: java.net.http.HttpTimeoutException => timeoutError(request, e).some
+    case e: java.net.SocketTimeoutException => timeoutError(request, e).some
+
     case e: java.net.UnknownServiceException => responseError(request, e).some
     case e: java.net.SocketException => responseError(request, e).some
-    case e: java.util.concurrent.TimeoutException => responseError(request, e).some
     case e: java.io.IOException => responseError(request, e).some
     case e =>
       e.getCause match {
