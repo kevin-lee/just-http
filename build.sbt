@@ -128,6 +128,19 @@ def module(projectName: String): Project = {
       name := prefixedName
     )
     .settings(
+      scalacOptions ++= {
+        val scalaSemVer = SemVer.parseUnsafe(scalaVersion.value)
+        (scalaSemVer.major, scalaSemVer.minor) match {
+          case (SemVer.Major(3), _) =>
+            Seq.empty
+          case (SemVer.Major(2), SemVer.Minor(mn)) if mn > 12 =>
+            Seq("-Ymacro-annotations")
+          case (SemVer.Major(2), _) =>
+            Seq.empty
+          case (_, _) =>
+            Seq.empty
+        }
+      },
       libraryDependencies ++=
         List(libs.cats) ++
           libs.hedgehog ++ List(libs.argonaut % Test),
