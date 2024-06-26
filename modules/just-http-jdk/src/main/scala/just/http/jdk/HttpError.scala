@@ -10,7 +10,7 @@ import java.net.{URI, URISyntaxException, URLConnection}
   * @since 2019-05-26
   */
 @SuppressWarnings(Array("org.wartremover.warts.Null"))
-abstract class HttpError(cause: Option[Throwable])
+sealed abstract class HttpError(cause: Option[Throwable])
     extends Exception(
       show"Error: ${cause.map(_.getMessage)}",
       cause.orNull,
