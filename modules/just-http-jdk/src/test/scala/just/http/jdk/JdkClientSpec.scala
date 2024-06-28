@@ -716,7 +716,7 @@ object JdkClientSpec extends Properties {
     if (queryString.isEmpty) "" else s"?$queryString"
   }
 
-  private def assertHead(res: Response, expected: List[(String, List[String])]): List[Result] = {
+  def assertHead(res: Response, expected: List[(String, List[String])]): List[Result] = {
     @SuppressWarnings(Array("org.wartremover.warts.Null"))
     val theNull: String = null
 

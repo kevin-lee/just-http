@@ -20,25 +20,28 @@ object FileUtil {
 
   def deleteRecursively(file: File): Unit = {
     @tailrec
-    def go(files: Seq[File]): Boolean = files match {
-      case Seq() =>
+    def go(files: Seq[File]): Boolean = files.headOption match {
+      case None =>
         true
-      case x +: xs =>
+      case Some(x) =>
         if (x.isDirectory) {
           val list = x.listFiles.toVector
-          if (list.isEmpty)
+          if (list.isEmpty) {
             x.delete()
-          else
+            go(files.drop(1))
+          } else
             go(list ++ files)
         } else {
           x.delete()
-          go(xs)
+          go(files.drop(1))
         }
     }
-    if (file.isDirectory)
-      go(file.listFiles.toVector :+ file)
-    else
-      file.delete()
+
+    val _ =
+      if (file.isDirectory)
+        go(file.listFiles.toVector :+ file)
+      else
+        file.delete()
 
     ()
   }

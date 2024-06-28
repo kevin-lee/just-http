@@ -1,7 +1,6 @@
 package just.http.core
 
 import cats.{Eq, Show}
-import cats.syntax.all._
 import extras.render.Render
 import io.estatico.newtype.macros.newtype
 
@@ -53,7 +52,7 @@ object Request {
 
   @newtype case class Header(value: (String, String))
   object Header {
-    def unapply(header: Header): Option[(String, String)] = header.value.some
+    def unapply(header: Header): Some[(String, String)] = Some(header.value)
   }
 
   final case class Headers(headers: List[Header])
@@ -74,7 +73,7 @@ object Request {
 
   @newtype case class Param(value: (String, String))
   object Param {
-    def unapply(param: Param): Option[(String, String)] = param.value.some
+    def unapply(param: Param): Some[(String, String)] = Some(param.value)
   }
 
   final case class Params(params: List[Param])

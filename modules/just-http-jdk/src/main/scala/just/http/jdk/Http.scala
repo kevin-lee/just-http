@@ -17,7 +17,7 @@ import java.net.URI
 object Http extends CrossVersion {
 
   def request(request: Request): Either[HttpError, Response] = request match {
-    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers, params, body) =>
+    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers, params, body @ _) =>
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection    <- Connection.toHttpConnection(uriWithParams)
@@ -26,13 +26,13 @@ object Http extends CrossVersion {
         response <- Response.fromConnectionToResponse(connection)
       } yield response
 
-    case Request(uri, Request.Method.Post, headers, params, body) =>
+    case Request(uri, Request.Method.Post, headers, params, body @ _) =>
       processNonGetMethod(uri, NonGetMethod.post, params, headers)
 
-    case Request(uri, Request.Method.Put, headers, params, body) =>
+    case Request(uri, Request.Method.Put, headers, params, body @ _) =>
       processNonGetMethod(uri, NonGetMethod.put, params, headers)
 
-    case Request(uri, Request.Method.Delete, headers, params, body) =>
+    case Request(uri, Request.Method.Delete, headers, params, body @ _) =>
       processNonGetMethod(uri, NonGetMethod.delete, params, headers)
   }
 

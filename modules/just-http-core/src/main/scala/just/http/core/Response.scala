@@ -14,8 +14,8 @@ object Response {
 
   @newtype case class Header(value: (String, List[String]))
   object Header {
-    def unapply(header: Header): Option[(String, List[String])] =
-      header.value.some
+    def unapply(header: Header): Some[(String, List[String])] =
+      Some(header.value)
   }
 
   final case class Headers(headers: List[Header]) extends AnyVal

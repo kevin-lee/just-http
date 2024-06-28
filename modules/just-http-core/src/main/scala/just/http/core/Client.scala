@@ -1,9 +1,8 @@
 package just.http.core
 
-/**
- * @author Kevin Lee
- * @since 2022-02-27
- */
+/** @author Kevin Lee
+  * @since 2022-02-27
+  */
 trait Client[F[*]] {
   def run(request: Request): F[Response]
 }
