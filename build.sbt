@@ -78,9 +78,9 @@ lazy val props = new {
 
   val ArgonautVersion = "6.2.3"
 
-  val EffectieVersion = "2.0.0-beta9"
+  val EffectieVersion = "2.0.0-beta14"
 
-  val ExtrasVersion = "0.39.0"
+  val ExtrasVersion = "0.44.0"
 
   final val IncludeTest = "compile->compile;test->test"
 }
