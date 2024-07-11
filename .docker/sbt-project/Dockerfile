@@ -1,1 +1,1 @@
-FROM ghcr.io/kevin-lee/sbt-java11-codecov:main
+FROM ghcr.io/kevin-lee/sbt-java17-liberica-codecov:main
