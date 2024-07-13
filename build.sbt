@@ -23,7 +23,7 @@ lazy val justHttp = (project in file("."))
     name := props.ProjectName,
     description := "Just HTTP Client for Scala",
     crossScalaVersions := props.CrossScalaVersions,
-    licenses += ("MIT", url("http://opensource.org/licenses/MIT")),
+    licenses += License.MIT,
     console / initialCommands := """import kevinlee.http._"""
 
     /* Coveralls { */
