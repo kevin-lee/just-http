@@ -7,14 +7,14 @@ ThisBuild / scalaVersion := props.ProjectScalaVersion
 ThisBuild / version := props.ProjectVersion
 ThisBuild / organization := props.Org
 ThisBuild / developers := List(
-  Developer("Kevin-Lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/Kevin-Lee"))
+  Developer("kevin-lee", "Kevin Lee", "kevin.code@kevinlee.io", url("https://github.com/kevin-lee"))
 )
-ThisBuild / homepage := Some(url("https://github.com/Kevin-Lee/just-http"))
+ThisBuild / homepage := Some(url("https://github.com/kevin-lee/just-http"))
 ThisBuild / scmInfo :=
   Some(
     ScmInfo(
-      url("https://github.com/Kevin-Lee/just-http"),
-      "git@github.com:Kevin-Lee/just-http.git"
+      url("https://github.com/kevin-lee/just-http"),
+      "git@github.com:kevin-lee/just-http.git"
     )
   )
 
@@ -23,7 +23,7 @@ lazy val justHttp = (project in file("."))
     name := props.ProjectName,
     description := "Just HTTP Client for Scala",
     crossScalaVersions := props.CrossScalaVersions,
-    licenses += ("MIT", url("http://opensource.org/licenses/MIT")),
+    licenses += License.MIT,
     console / initialCommands := """import kevinlee.http._"""
 
     /* Coveralls { */
