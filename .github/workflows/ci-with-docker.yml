@@ -16,15 +16,26 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.12.18", binary-version: "2.12" }
+          - { version: "2.12.18", binary-version: "2.12", java-version: "11", java-distribution: "temurin" }
 
     steps:
     - uses: actions/checkout@v1
+    - uses: actions/setup-java@v4
+      with:
+        java-version: ${{ matrix.scala.java-version }}
+        distribution: ${{ matrix.scala.java-distribution }}
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+    - name: Install docker-compose
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y docker-compose
+
     - name: Run the Docker compose
       run: docker-compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
-      uses: actions/cache@v1
+      uses: actions/cache@v4
       with:
         path: ~/.cache/coursier
         key: ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -32,7 +43,7 @@ jobs:
           ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-
 
     - name: Cache Ivy
-      uses: actions/cache@v1
+      uses: actions/cache@v4
       with:
         path: ~/.ivy2/cache
         key: ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -47,14 +58,26 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.13.11", binary-version: "2.13" }
+          - { version: "2.13.11", binary-version: "2.13", java-version: "11", java-distribution: "temurin" }
     steps:
     - uses: actions/checkout@v1
+    - uses: actions/setup-java@v4
+      with:
+        java-version: ${{ matrix.scala.java-version }}
+        distribution: ${{ matrix.scala.java-distribution }}
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+
+    - name: Install docker-compose
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y docker-compose
+
     - name: Run the Docker compose
       run: docker-compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
-      uses: actions/cache@v1
+      uses: actions/cache@v4
       with:
         path: ~/.cache/coursier
         key: ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -62,7 +85,7 @@ jobs:
           ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-
 
     - name: Cache Ivy
-      uses: actions/cache@v1
+      uses: actions/cache@v4
       with:
         path: ~/.ivy2/cache
         key: ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}

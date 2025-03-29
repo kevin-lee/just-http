@@ -5,6 +5,10 @@ on:
     tags:
       - '*'
 
+env:
+  GH_JAVA_VERSION: "11"
+  GH_JAVA_DISTRIBUTION: "temurin"
+
 jobs:
   build:
 
@@ -12,6 +16,18 @@ jobs:
 
     steps:
     - uses: actions/checkout@v1
+    - uses: actions/setup-java@v4
+      with:
+        java-version: ${{ env.GH_JAVA_VERSION }}
+        distribution: ${{ env.GH_JAVA_DISTRIBUTION }}
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+
+    - name: Install docker-compose
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y docker-compose
+
     - name: Run the Docker compose
       run: docker-compose -f .docker/docker-compose.yml up -d web
     - name: sbt GitHub Release
