@@ -10,17 +10,31 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.12.18" }
+          - { version: "2.12.18", java-version: "11", java-distribution: "temurin" }
 
     steps:
     - uses: actions/checkout@v1
+    - uses: actions/setup-java@v4
+      with:
+        java-version: ${{ matrix.scala.java-version }}
+        distribution: ${{ matrix.scala.java-distribution }}
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
 #    - name: Build the Docker compose
 #      run: docker-compose -f .docker/docker-compose.yml build
+
+    - name: Install docker-compose
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y docker-compose
     - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
+      run: |
+        docker-compose -f .docker/docker-compose.yml up -d web
     - name: Build for Scala ${{ matrix.scala.version }}
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh ${{ matrix.scala.version }}
+      run: |
+        docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh ${{ matrix.scala.version }}
 
   build_scala2_13:
     runs-on: ubuntu-latest
@@ -28,9 +42,21 @@ jobs:
     strategy:
       matrix:
         scala:
-          - { version: "2.13.11" }
+          - { version: "2.13.11", java-version: "11", java-distribution: "temurin" }
     steps:
     - uses: actions/checkout@v1
+    - uses: actions/setup-java@v4
+      with:
+        java-version: ${{ matrix.scala.java-version }}
+        distribution: ${{ matrix.scala.java-distribution }}
+        cache: sbt
+    - uses: sbt/setup-sbt@v1
+
+    - name: Install docker-compose
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y docker-compose
+
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
 #    - name: Build the Docker compose
 #      run: docker-compose -f .docker/docker-compose.yml build
