@@ -78,13 +78,9 @@ lazy val props = new {
 
   val ArgonautVersion = "6.2.3"
 
-  val CirceVersion = "0.14.12"
-
-  val EffectieVersion = "2.0.0"
+  val EffectieVersion = "2.0.0-beta14"
 
   val ExtrasVersion = "0.44.0"
-
-  val Refined4s = "1.1.0"
 
   final val IncludeTest = "compile->compile;test->test"
 }
@@ -101,13 +97,7 @@ lazy val libs = new {
 
   lazy val cats = "org.typelevel" %% "cats-core" % props.CatsVersion
 
-//  lazy val argonaut: ModuleID = "io.argonaut" %% "argonaut" % props.ArgonautVersion
-
-  lazy val circeCore: ModuleID    = "io.circe" %% "circe-core"    % props.CirceVersion
-  lazy val circeGeneric: ModuleID = "io.circe" %% "circe-generic" % props.CirceVersion
-  lazy val circeParser: ModuleID  = "io.circe" %% "circe-parser"  % props.CirceVersion
-
-  lazy val extrasCirce = "io.kevinlee" %% "extras-circe" % props.ExtrasVersion
+  lazy val argonaut: ModuleID = "io.argonaut" %% "argonaut" % props.ArgonautVersion
 
   lazy val effectieCore = List(
     "io.kevinlee" %% "effectie-core"   % props.EffectieVersion,
@@ -123,10 +113,6 @@ lazy val libs = new {
     "io.kevinlee" %% "extras-cats"      % props.ExtrasVersion,
     "io.kevinlee" %% "extras-type-info" % props.ExtrasVersion
   )
-
-  lazy val refined4sCore         = "io.kevinlee" %% "refined4s-core"          % props.Refined4s
-  lazy val refined4sCats         = "io.kevinlee" %% "refined4s-cats"          % props.Refined4s
-  lazy val refined4sExtrasRender = "io.kevinlee" %% "refined4s-extras-render" % props.Refined4s
 
   lazy val extrasTestingToolsEffectie = "io.kevinlee" %% "extras-testing-tools-effectie" % props.ExtrasVersion % Test
 
@@ -157,9 +143,7 @@ def module(projectName: String): Project = {
       },
       libraryDependencies ++=
         List(libs.cats) ++
-          libs.hedgehog ++
-//          List(libs.argonaut % Test)
-          List(libs.circeCore, libs.circeGeneric, libs.circeParser, libs.extrasCirce).map(_ % Test),
+          libs.hedgehog ++ List(libs.argonaut % Test),
       libraryDependencies := crossVersionProps(Seq.empty, SemVer.parseUnsafe(scalaVersion.value)) {
         case (Major(2), Minor(10), _) =>
           libraryDependencies
@@ -173,8 +157,8 @@ def module(projectName: String): Project = {
           case (Major(2), Minor(10), _) =>
             Seq(
               "org.wartremover" %% "wartremover" % "2.3.7",
-//              "io.argonaut"     %% "argonaut"    % "6.2.2" % Test
-            ) ++ List(libs.circeCore, libs.circeGeneric, libs.circeParser).map(_ % Test)
+              "io.argonaut"     %% "argonaut"    % "6.2.2" % Test
+            )
           case x =>
             Seq.empty
         },
