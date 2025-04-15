@@ -167,7 +167,7 @@ object HttpSpec extends Properties {
         Result.all(
           List(
             (res.status ==== Status(200)).log("status ==== 200"),
-            Results.assertResponseA(res.body, Json.Auth(true, username))(Json.authDecoder)
+            Results.assertResponseA(res.body, Json.Auth(authenticated = true, username))
           )
         )
 

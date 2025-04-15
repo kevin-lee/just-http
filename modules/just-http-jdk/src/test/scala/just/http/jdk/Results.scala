@@ -1,7 +1,8 @@
 package just.http.jdk
 
-import argonaut.DecodeJson
 import hedgehog._
+import cats.syntax.all._
+import io.circe.Decoder
 import just.http.core.Body
 import just.http.core.Constants.charsets
 
@@ -36,16 +37,16 @@ object Results {
             ) and (paramsSorted ==== expectedParamsSorted).log(s"bodyString:\n${bodyString}")
         }
       case Left(error) =>
-        Result.failure.log(error)
+        Result.failure.log(error.show)
     }
   }
 
-  def assertResponseA[A](actual: Body, expected: A)(decoder: DecodeJson[A]): Result = {
+  def assertResponseA[A](actual: Body, expected: A)(implicit decoder: Decoder[A]): Result = {
     Json.decodeBody(actual, decoder) match {
       case Right(a) =>
         a ==== expected
       case Left(error) =>
-        Result.failure.log(error)
+        Result.failure.log(error.show)
     }
   }
 
