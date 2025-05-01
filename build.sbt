@@ -74,7 +74,7 @@ lazy val props = new {
 
   val NewtypeVersion = "0.4.4"
 
-  val CatsVersion = "2.7.0"
+  val CatsVersion = "2.9.0"
 
   val ArgonautVersion = "6.2.3"
 
