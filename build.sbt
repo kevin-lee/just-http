@@ -60,9 +60,13 @@ lazy val jdk = module("jdk")
   .dependsOn(core % props.IncludeTest)
 
 lazy val props = new {
-  val Org = "io.kevinlee"
 
-  val ProjectName = "just-http"
+  private val GitHubRepo = findRepoOrgAndName
+
+  val Org      = GitHubRepo.fold("kevin-lee")(_.orgToString)
+  val RepoName = GitHubRepo.fold("just-http")(_.nameToString)
+
+  val ProjectName = RepoName
 
   val ProjectScalaVersion = "2.13.11"
 
