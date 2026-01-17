@@ -68,27 +68,27 @@ lazy val props = new {
 
   val ProjectName = RepoName
 
+  val ProjectVersion = "0.1.0-SNAPSHOT"
+
   val ProjectScalaVersion = "2.13.11"
 
   val CrossScalaVersions: Seq[String] = Seq("2.12.18", ProjectScalaVersion)
 
-  val ProjectVersion = "0.1.0-SNAPSHOT"
-
-  val HedgehogVersion = "0.10.1"
+  val HedgehogVersion = "0.13.0"
 
   val NewtypeVersion = "0.4.4"
 
-  val CatsVersion = "2.9.0"
+  val CatsVersion = "2.13.0"
 
   val ArgonautVersion = "6.2.3"
 
   val CirceVersion = "0.14.12"
 
-  val EffectieVersion = "2.0.0"
+  val EffectieVersion = "2.3.0"
 
-  val ExtrasVersion = "0.44.0"
+  val ExtrasVersion = "0.50.1"
 
-  val Refined4s = "1.1.0"
+  val Refined4s = "1.14.1"
 
   final val IncludeTest = "compile->compile;test->test"
 }
