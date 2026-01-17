@@ -1,6 +1,6 @@
 logLevel := sbt.Level.Warn
 
-addSbtPlugin("org.wartremover"   % "sbt-wartremover" % "3.1.3")
+addSbtPlugin("org.wartremover"   % "sbt-wartremover" % "3.4.0")
 addSbtPlugin("org.scoverage"     % "sbt-scoverage"   % "2.0.8")
 
 val DevOopsVersion = "3.3.2"

@@ -70,7 +70,7 @@ lazy val props = new {
 
   val ProjectVersion = "0.1.0-SNAPSHOT"
 
-  val ProjectScalaVersion = "2.13.11"
+  val ProjectScalaVersion = "2.13.16"
 
   val CrossScalaVersions: Seq[String] = Seq("2.12.18", ProjectScalaVersion)
 
