@@ -80,9 +80,9 @@ lazy val props = new {
 
   val CatsVersion = "2.13.0"
 
-  val ArgonautVersion = "6.2.3"
+  val ArgonautVersion = "6.3.11"
 
-  val CirceVersion = "0.14.12"
+  val CirceVersion = "0.14.15"
 
   val EffectieVersion = "2.3.0"
 
