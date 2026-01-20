@@ -8,6 +8,7 @@ on:
 env:
   GH_JAVA_VERSION: "11"
   GH_JAVA_DISTRIBUTION: "temurin"
+  GH_JVM_OPTS: "-Xss64m -Xms1024m -XX:MaxMetaspaceSize=2G -Xmx16G -XX:MaxInlineLevel=18"
 
 jobs:
   build:
@@ -33,18 +34,20 @@ jobs:
     - name: sbt GitHub Release
       env:
         GITHUB_TOKEN: ${{ secrets.RELEASE_AUTH_TOKEN_GITHUB }}
+        SBT_OPTS: ${{ env.GH_JVM_OPTS }}
       run: |
         echo "Run] sbt GitHub release"
-        echo 'sbt -J-Xmx2048m "; clean; +test; +packagedArtifacts; gitHubRelease"'
-        sbt -J-Xmx2048m "; clean; +test; +packagedArtifacts; gitHubRelease"
+        echo 'sbt clean +test +packagedArtifacts gitHubRelease
+        sbt clean +test +packagedArtifacts gitHubRelease
     - name: sbt Publish
       env:
         BINTRAY_USER: ${{ secrets.BINTRAY_USER }}
         BINTRAY_PASS: ${{ secrets.BINTRAY_PASS }}
+        SBT_OPTS: ${{ env.GH_JVM_OPTS }}
       run: |
         echo "Run] sbt GitHub release"
-        echo 'sbt -J-Xmx2048m "; clean; +publish"'
-        sbt -J-Xmx2048m "; clean; +publish"
+        echo sbt clean +publish
+        sbt clean +publish
 # Uncomment it once release to Maven Central is set up.
 #    - name: Sync to Maven Central
 #      env:
