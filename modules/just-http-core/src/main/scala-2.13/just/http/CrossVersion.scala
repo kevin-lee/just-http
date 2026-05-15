@@ -7,5 +7,5 @@ trait CrossVersion
 
 object CrossVersion {
   @SuppressWarnings(Array("org.wartremover.warts.PublicInference"))
-  val JavaConverters = scala.jdk.CollectionConverters
+  final val JavaConverters = scala.jdk.CollectionConverters
 }
