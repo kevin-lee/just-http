@@ -9,6 +9,7 @@ import just.http.core.Request.Params
 import just.http.core.Request.Param
 
 import java.util.Locale
+import scala.util.matching.Regex
 
 /** @author Kevin Lee
   * @since 2019-05-26
@@ -66,14 +67,34 @@ object Connection {
     }
   }
 
+  /** The scheme and the authority of a URI, which can both be missing. */
+  private val beforePath: Regex = "^(?:[^:/?#]+:)?(?://[^/?#]*)?".r
+
+  private val nonAscii: Regex = "[^\\x00-\\x7F]+".r
+
+  /** It percent-encodes the non-ASCII characters after the authority and changes nothing else.
+    * It does not use URI.toASCIIString, because that method also normalizes the characters, so the URI
+    * can name a different resource. A host is not encoded, because a name lookup does not decode it.
+    */
+  private def percentEncodeNonAscii(uri: URI): Either[HttpError, URI] = {
+    val (schemeAndAuthority, rest) = uri.toString.splitAt(beforePath.findPrefixOf(uri.toString).fold(0)(_.length))
+    val encoded                    = nonAscii.replaceAllIn(rest, found => URLEncoder.encode(found.matched, "UTF-8"))
+    Connection.uri(s"$schemeAndAuthority$encoded")
+  }
+
+  /** The path and the query of the URL have only ASCII characters, because HttpURLConnection sends them as they are
+    * in the default encoding of Java. An error has the given URI.
+    */
   def toUrl(uri: URI): Either[HttpError, URL] =
-    try {
-      uri.toURL.asRight
-    } catch {
-      case _: IllegalArgumentException =>
-        HttpError.nonAbsoluteUri(uri).asLeft
-      case ex: MalformedURLException =>
-        HttpError.malformedUrl(uri, ex.getMessage).asLeft
+    percentEncodeNonAscii(uri).flatMap { encodedUri =>
+      try {
+        encodedUri.toURL.asRight
+      } catch {
+        case _: IllegalArgumentException =>
+          HttpError.nonAbsoluteUri(uri).asLeft
+        case ex: MalformedURLException =>
+          HttpError.malformedUrl(uri, ex.getMessage).asLeft
+      }
     }
 
   def openConnection(url: URL): Either[HttpError, URLConnection] =
