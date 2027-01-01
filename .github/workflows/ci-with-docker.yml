@@ -28,13 +28,8 @@ jobs:
         distribution: ${{ matrix.scala.java-distribution }}
         cache: sbt
     - uses: sbt/setup-sbt@v1
-    - name: Install docker-compose
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y docker-compose
-
     - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
+      run: docker compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
       uses: actions/cache@v4
@@ -70,13 +65,8 @@ jobs:
         cache: sbt
     - uses: sbt/setup-sbt@v1
 
-    - name: Install docker-compose
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y docker-compose
-
     - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
+      run: docker compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
       uses: actions/cache@v4
