@@ -19,6 +19,9 @@ object RequestUriSpec extends Properties {
     example("test the URI that the server gets with params", testWithParams),
     example("test the URI that the server gets with user info", testWithUserInfo),
     property("test the URI that the server gets with any percent-encoded character", testAnyPercentEncoded),
+    example("test that each method sends the non-ASCII characters in the URI with percent-encoding", testNonAscii),
+    example("test the non-ASCII characters in the URI with params", testNonAsciiWithParams),
+    example("test that download gives the URI of the request to the handler", testNonAsciiDownloadUri),
   )
 
   private val requestUriHeader: String = "X-Request-Uri"
@@ -32,10 +35,7 @@ object RequestUriSpec extends Properties {
     pathAndQuery: String,
     params: List[(String, String)]
   ): List[(String, Either[HttpError, Option[String]])] =
-    TestServer.withServer { exchange =>
-      exchange.getResponseHeaders.add(requestUriHeader, exchange.getRequestURI.toString)
-      exchange.sendResponseHeaders(200, -1L)
-    } { serverUri =>
+    withRequestUriServer { serverUri =>
       def request(method: Request.Method): Request =
         Request(
           URI.create(s"http://$userInfo${serverUri.getRawAuthority}$pathAndQuery"),
@@ -101,5 +101,55 @@ object RequestUriSpec extends Properties {
       val expected     = (pathAndQuery :: params.map { case (name, value) => s"$name=$value" }).mkString("&")
       assertSentUri("", pathAndQuery, params, expected)
     }
+
+  private val nonAsciiUri: String     = "/한글/a%2Fb?é=값&q=%25"
+  private val nonAsciiUriSent: String = "/%ED%95%9C%EA%B8%80/a%2Fb?%C3%A9=%EA%B0%92&q=%25"
+
+  private def nonAsciiRequest(serverUri: URI, method: Request.Method): Request =
+    Request(
+      URI.create(s"http://${serverUri.getRawAuthority}$nonAsciiUri"),
+      method,
+      Request.Headers.empty,
+      Request.Params.empty,
+      Body.empty
+    )
+
+  private def withRequestUriServer[A](f: URI => A): A =
+    TestServer.withServer { exchange =>
+      exchange.getResponseHeaders.add(requestUriHeader, exchange.getRequestURI.toString)
+      exchange.sendResponseHeaders(200, -1L)
+    }(f)
+
+  def testNonAscii: Result = withRequestUriServer { serverUri =>
+    val requested  =
+      List(
+        Request.Method.get,
+        Request.Method.head,
+        Request.Method.post,
+        Request.Method.put,
+        Request.Method.delete
+      ).map { method =>
+        Request.Method.render(method) ->
+          Http.request(nonAsciiRequest(serverUri, method)).map(response => findRequestUri(response.headers))
+      }
+    val downloaded =
+      List(Request.Method.get, Request.Method.post).map { method =>
+        s"download ${Request.Method.render(method)}" ->
+          Http.download(nonAsciiRequest(serverUri, method))((_, headers, _) => findRequestUri(headers))
+      }
+    Result.all(
+      (requested ++ downloaded).map {
+        case (name, actual) => (actual ==== Right(Some(nonAsciiUriSent))).log(name)
+      }
+    )
+  }
+
+  def testNonAsciiWithParams: Result =
+    assertSentUri("", nonAsciiUri, List("한" -> "é"), s"$nonAsciiUriSent&%ED%95%9C=%C3%A9")
+
+  def testNonAsciiDownloadUri: Result = withRequestUriServer { serverUri =>
+    val request = nonAsciiRequest(serverUri, Request.Method.get)
+    Http.download(request)((uri, _, _) => uri) ==== Right(request.uri)
+  }
 
 }

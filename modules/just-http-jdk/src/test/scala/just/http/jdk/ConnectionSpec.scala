@@ -34,6 +34,9 @@ object ConnectionSpec extends Properties {
     property("test uriWithParams should add params that decode to the given values", testUriWithParamsRoundTrip),
     property("test toUrl with an absolute URI", testToUrl),
     property("test toUrl with a relative URI", testToUrlRelative),
+    example("test toUrl should percent-encode the non-ASCII characters after the authority", testToUrlNonAscii),
+    example("test toUrl should not change the URI in the error", testToUrlNonAsciiErrors),
+    property("test toUrl should encode any Unicode character so that it decodes to itself", testToUrlUnicode),
     example("test toUrl with an unknown protocol", testToUrlUnknownProtocol),
     example("test openConnection should return IoError when it fails", testOpenConnectionFailure),
     example("test toHttpConnection with http", testToHttpConnectionHttp),
@@ -224,6 +227,52 @@ object ConnectionSpec extends Properties {
     val uri = URI.create(s"/$path")
     Connection.toUrl(uri) ==== Left(HttpError.NonAbsoluteUri(uri))
   }
+
+  def testToUrlNonAscii: Result = Result.all(
+    List(
+      "http://localhost/한글?é=값"                     -> "http://localhost/%ED%95%9C%EA%B8%80?%C3%A9=%EA%B0%92",
+      "http://localhost/a%20한%2F?q=%ED+값%25"        -> "http://localhost/a%20%ED%95%9C%2F?q=%ED+%EA%B0%92%25",
+      "http://localhost?값"                          -> "http://localhost?%EA%B0%92",
+      "http://localhost/a#값"                        -> "http://localhost/a#%EA%B0%92",
+      // A character outside the Basic Multilingual Plane has two chars.
+      "http://localhost/\ud83d\ude00"               -> "http://localhost/%F0%9F%98%80",
+      // The composed and the decomposed forms of a character can name different resources.
+      "http://localhost/\u00e9"                     -> "http://localhost/%C3%A9",
+      "http://localhost/e\u0301"                    -> "http://localhost/e%CC%81",
+      // URI accepts half of a surrogate pair, which UTF-8 cannot encode, so it is sent as an encoded question mark.
+      s"http://localhost/${0xd800.toChar.toString}" -> "http://localhost/%3F",
+      // A host cannot be percent-encoded.
+      "http://한글@[::1]:8000/한"                      -> "http://한글@[::1]:8000/%ED%95%9C",
+      "http://한글:8000/한"                            -> "http://한글:8000/%ED%95%9C",
+      "http://a_b/../한/./b//c?/../?"                -> "http://a_b/../%ED%95%9C/./b//c?/../?",
+      "file:/한"                                     -> "file:/%ED%95%9C",
+    ).map {
+      case (uri, expected) =>
+        Connection.toUrl(URI.create(uri)).map(_.toExternalForm) ==== Right(expected)
+    }
+  )
+
+  def testToUrlNonAsciiErrors: Result = {
+    val relativeUri = URI.create("/한글?é=값")
+    val unknownUri  = URI.create("unknown://localhost/한글")
+    Result.all(
+      List(
+        Connection.toUrl(relativeUri) ==== Left(HttpError.NonAbsoluteUri(relativeUri)),
+        Connection.toUrl(unknownUri) ==== Left(HttpError.MalformedUrl(unknownUri, "unknown protocol: unknown")),
+      )
+    )
+  }
+
+  // The constructor of URI encodes the other characters that are not legal in a path, for example spaces.
+  def testToUrlUnicode: Property =
+    for {
+      name <- Gen.string(Gen.unicode, Range.linear(1, 20)).log("name")
+    } yield {
+      val uri = new URI("http", "localhost", s"/$name", "")
+      Connection.toUrl(uri).map { url =>
+        (url.toExternalForm.forall(_ < 128), URLDecoder.decode(url.getPath.replace("+", "%2B"), "UTF-8"))
+      } ==== Right((true, s"/$name"))
+    }
 
   def testToUrlUnknownProtocol: Result = {
     val uri = URI.create("unknown://localhost")
