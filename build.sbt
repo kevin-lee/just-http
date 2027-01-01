@@ -66,7 +66,8 @@ def module(projectName: String): Project = {
   val prefixedName = prefixName(projectName)
   Project(projectName, file(s"modules/$prefixedName"))
     .settings(
-      name := prefixedName
+      name := prefixedName,
+      crossScalaVersions := props.CrossScalaVersions,
     )
     .settings(
       scalacOptions ++= {
