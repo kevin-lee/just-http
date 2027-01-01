@@ -2,7 +2,7 @@ package just.http.jdk
 
 import cats.effect.IO
 import cats.syntax.all._
-import effectie.instances.ce2.fx._
+import effectie.instances.ce2.fx.ioFx
 import effectie.syntax.all._
 import hedgehog._
 import hedgehog.runner._

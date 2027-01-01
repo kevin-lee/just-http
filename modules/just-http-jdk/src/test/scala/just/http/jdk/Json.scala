@@ -35,7 +35,7 @@ object Json {
   final case class Response(query: Query, params: Params, headers: Option[Headers])
   object Response {
     implicit val responseCodec: Codec[Response] = Codec.from(
-      Decoder(c =>
+      Decoder.instance(c =>
         for {
           args    <- c.downField("args").as[Map[String, String]]
           form    <- c.downField("form").as[Option[Map[String, String]]]
@@ -52,8 +52,8 @@ object Json {
     )
   }
 
-  def decodeBody[A](body: Body, decoder: Decoder[A]): Either[Error, A] = {
-    decode[A](new String(body.bytes, charsets.Utf8))(decoder)
+  def decodeBody[A: Decoder](body: Body): Either[Error, A] = {
+    decode[A](new String(body.bytes, charsets.Utf8))
   }
 
   def decodeResponse(json: String): Either[Error, Response] =

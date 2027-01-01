@@ -110,7 +110,7 @@ object Connection {
       case Request.Header(name, value) if name.nonEmpty =>
         connection.httpUrlConnection.setRequestProperty(name.toLowerCase(Locale.ENGLISH), value)
 
-      case Request.Header(name @ _, value @ _) =>
+      case Request.Header(_, _) =>
         ()
     }
 }

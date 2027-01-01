@@ -1,4 +1,4 @@
-package just.http.jdk
+//package just.http.jdk
 
 //import just.http.core.Auth
 //import just.http.core.Request.{Headers, Method}
