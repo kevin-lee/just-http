@@ -44,6 +44,7 @@ object Response {
     *
     * The InputStream throws an IOException at the end of a body that is shorter than its Content-Length.
     * So a responseHandler that does not read to the end does not get that error.
+    * When the server sends more bytes than the Content-Length, the InputStream ends before the extra bytes.
     */
   def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
@@ -104,7 +105,7 @@ object Response {
   }
 
   /** The Content-Length is the length of the body only when the response can have a body and has no Transfer-Encoding
-    * (RFC 9112, section 6.3). It is negative when the header is missing or invalid, and no body is shorter than that.
+    * (RFC 9112, section 6.3). getContentLengthLong is negative when the header is missing or invalid.
     */
   private def findContentLength(httpUrlConnection: HttpURLConnection, status: Status): Option[ContentLength] =
     if (
@@ -114,7 +115,7 @@ object Response {
     ) {
       none
     } else {
-      ContentLength(httpUrlConnection.getContentLengthLong).some
+      ContentLength(httpUrlConnection.getContentLengthLong).some.filter(_.value >= 0L)
     }
 
   private def isWithoutBody(status: Status): Boolean =
