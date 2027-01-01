@@ -15,7 +15,7 @@ else
   echo ""
   cd /app
   export CI_BRANCH="${GITHUB_REF#refs/heads/}"
-  if [[ "$CI_BRANCH" == "master" || "$CI_BRANCH" == "release" ]]
+  if [[ "$CI_BRANCH" == "main" || "$CI_BRANCH" == "release" ]]
   then
     sbt "++${SCALA_VERSION}!" clean coverage test coverageReport coverageAggregate
     /codecov --token ${CODECOV_TOKEN}
