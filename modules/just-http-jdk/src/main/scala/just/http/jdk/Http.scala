@@ -1,5 +1,6 @@
 package just.http.jdk
 
+import cats.syntax.all._
 import just.http.CrossVersion
 import just.http.core.Body
 import just.http.core.Constants.charsets
@@ -27,14 +28,14 @@ object Http extends CrossVersion {
         response <- Response.fromConnectionToResponse(connection)
       } yield response
 
-    case Request(uri, Request.Method.Post, headers, params, body @ _) =>
-      processNonGetMethod(uri, NonGetMethod.post, params, headers)
+    case Request(uri, Request.Method.Post, headers, params, body) =>
+      processNonGetMethod(uri, NonGetMethod.post, params, headers, body)
 
-    case Request(uri, Request.Method.Put, headers, params, body @ _) =>
-      processNonGetMethod(uri, NonGetMethod.put, params, headers)
+    case Request(uri, Request.Method.Put, headers, params, body) =>
+      processNonGetMethod(uri, NonGetMethod.put, params, headers, body)
 
-    case Request(uri, Request.Method.Delete, headers, params, body @ _) =>
-      processNonGetMethod(uri, NonGetMethod.delete, params, headers)
+    case Request(uri, Request.Method.Delete, headers, params, body) =>
+      processNonGetMethod(uri, NonGetMethod.delete, params, headers, body)
   }
 
   /** It returns HttpError.IoError when the connection fails, also when the downloadHandler throws the IOException
@@ -53,9 +54,9 @@ object Http extends CrossVersion {
         r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
       } yield r
 
-    case Request(uri, Request.Method.Post, headers, params, _) =>
+    case Request(uri, Request.Method.Post, headers, params, body) =>
       for {
-        connection <- sendNonGetMethod(uri, NonGetMethod.post, params, headers)
+        connection <- sendNonGetMethod(uri, NonGetMethod.post, params, headers, body)
         r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
       } yield r
 
@@ -86,41 +87,62 @@ object Http extends CrossVersion {
     uri: URI,
     method: NonGetMethod,
     params: Params,
-    headers: Request.Headers
+    headers: Request.Headers,
+    body: Body
   ): Either[HttpError, Response] =
-    sendNonGetMethod(uri, method, params, headers).flatMap(Response.fromConnectionToResponse)
+    sendNonGetMethod(uri, method, params, headers, body).flatMap(Response.fromConnectionToResponse)
 
   private def sendNonGetMethod(
     uri: URI,
     method: NonGetMethod,
     params: Params,
-    headers: Request.Headers
+    headers: Request.Headers,
+    body: Body
   ): Either[HttpError, HttpConnection] =
-    Connection.toHttpConnection(uri).flatMap { connection =>
-      Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
-      val byteParams = Connection.buildParams(params).getBytes(charsets.Utf8)
-      val length     = byteParams.length
-      Connection.setRequestHeaders(
-        connection,
-        headers.copy(
-          headers.headers ++
-            Vector(
-              Request.Header("Content-Type"   -> "application/x-www-form-urlencoded"),
-              Request.Header("charset"        -> "UTF-8"),
-              Request.Header("Content-Length" -> length.toString)
-            )
-        )
-      )
-      connection.httpUrlConnection.setDoOutput(true)
-      connection.httpUrlConnection.setInstanceFollowRedirects(false)
-      connection.httpUrlConnection.setUseCaches(false)
-      Connection.catchIoException {
-        IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) { outputStream =>
-          outputStream.write(byteParams)
-          outputStream.flush()
-        }
-        connection
-      }
+    for {
+      content    <- toContent(uri, params, headers, body)
+      connection <- Connection.toHttpConnection(content.uri)
+      _ = Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
+      _ = Connection.setRequestHeaders(
+            connection,
+            content.headers :+ Request.Header("Content-Length" -> content.body.bytes.length.toString)
+          )
+      _ = connection.httpUrlConnection.setDoOutput(true)
+      _ = connection.httpUrlConnection.setInstanceFollowRedirects(false)
+      _ = connection.httpUrlConnection.setUseCaches(false)
+      _ <- Connection.catchIoException {
+             IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) { outputStream =>
+               outputStream.write(content.body.bytes)
+               outputStream.flush()
+             }
+           }
+    } yield connection
+
+  /** What to send for a method that can have a body. The params are already in the uri or in the body. */
+  private final case class Content(uri: URI, headers: Request.Headers, body: Body)
+
+  /** The params are the body, as a form, only when the request has no body. Otherwise, they are in the query,
+    * as they are for GET, because the body can have any format.
+    *
+    * A header replaces the one before it with the same name. So a Content-Type before the headers is the default,
+    * and one after them replaces the Content-Type of the caller. There is always a default, because
+    * HttpURLConnection sends the form Content-Type for a POST and a DELETE without one.
+    */
+  private def toContent(
+    uri: URI,
+    params: Params,
+    headers: Request.Headers,
+    body: Body
+  ): Either[HttpError, Content] =
+    if (body.bytes.nonEmpty) {
+      Connection
+        .uriWithParams(uri, params)
+        .map(Content(_, Request.Header("Content-Type" -> "application/octet-stream") +: headers, body))
+    } else {
+      val formContentType = Request.Header("Content-Type" -> "application/x-www-form-urlencoded")
+      val form            = Connection.buildParams(params)
+      val formHeaders     = if (form.isEmpty) formContentType +: headers else headers :+ formContentType
+      Content(uri, formHeaders :+ Request.Header("charset" -> "UTF-8"), Body(form.getBytes(charsets.Utf8))).asRight
     }
 
   def head(url: String, params: Params): Either[HttpError, Response] =
