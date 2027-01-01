@@ -56,7 +56,8 @@ object HttpSpec extends Properties {
       .noShrinking,
     example("test download with unsupported methods", testDownloadUnsupportedMethods),
     example("test Http.get should follow redirects", testHttpGetRedirect),
-    example("test all methods with a relative URI", testRelativeUri)
+    example("test all methods with a relative URI", testRelativeUri),
+    example("test all methods with an invalid URL", testInvalidUrl),
   )
 
   def testHttpGet: Result = {
@@ -715,6 +716,32 @@ object HttpSpec extends Properties {
     Result.all(
       withoutQuery.map(_ ==== Left(HttpError.NonAbsoluteUri(URI.create("/path")))) ++
         withQuery.map(_ ==== Left(HttpError.NonAbsoluteUri(URI.create("/path?a=1"))))
+    )
+  }
+
+  def testInvalidUrl: Result = {
+    val url     = "http://a b"
+    val headers = Request.Headers.empty
+    Result.all(
+      List(
+        "get"               -> Http.get(url, Params.empty),
+        "getWithHeaders"    -> Http.getWithHeaders(url, headers, Params.empty),
+        "post"              -> Http.post(url, Params.empty),
+        "postWithHeaders"   -> Http.postWithHeaders(url, headers, Params.empty),
+        "put"               -> Http.put(url, Params.empty),
+        "putWithHeaders"    -> Http.putWithHeaders(url, headers, Params.empty),
+        "delete"            -> Http.delete(url, Params.empty),
+        "deleteWithHeaders" -> Http.deleteWithHeaders(url, headers, Params.empty),
+        "head"              -> Http.head(url, Params.empty),
+        "headWithHeaders"   -> Http.headWithHeaders(url, headers, Params.empty),
+      ).map {
+        case (name, Left(HttpError.UriSyntaxError(invalidUrl, _))) =>
+          (invalidUrl ==== url).log(name)
+        case (name, Left(error)) =>
+          Result.failure.log(s"$name: UriSyntaxError was expected but got ${HttpError.render(error)}")
+        case (name, Right(_)) =>
+          Result.failure.log(s"$name: UriSyntaxError was expected but got a response")
+      }
     )
   }
 

@@ -25,7 +25,7 @@ object Connection {
 
   def uri(uri: String): Either[HttpError, URI] =
     try {
-      URI.create(uri).asRight
+      new URI(uri).asRight
     } catch {
       case ex: URISyntaxException =>
         HttpError.uriSyntaxError(uri, ex).asLeft
