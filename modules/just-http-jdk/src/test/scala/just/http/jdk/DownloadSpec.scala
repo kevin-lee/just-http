@@ -22,6 +22,10 @@ object DownloadSpec extends Properties {
     property("test getFilename should use the first Content-Disposition value with a filename", testFirstFilename),
     property("test getFilename should use the last part of the path without the header", testPath),
     property("test getFilename should use the last part of the path without a filename in the header", testNoFilename),
+    example("test getFilename should decode the last part of the path", testEncodedPath),
+    property("test getFilename should use the default filename without a usable name in the path", testUnusablePath),
+    example("test getFilename should use the default filename for a URI without a path", testNoPath),
+    property("test getFilename should use the other filenames before the default one", testUnusedDefaultFilename),
     property("test getFilename should find the filename in any valid header format", testValidFormats),
     property("test getFilename should find the filename among other parameters", testOtherParameters),
     property("test getFilename should unescape the quoted filename", testQuotedFilename),
@@ -37,6 +41,7 @@ object DownloadSpec extends Properties {
     property("test getFilename should remove the directories from the decoded filename*", testExtendedDirectories),
     example("test getFilename should ignore filename* without a usable name", testUnusableExtendedFilename),
     property("test download should write all the bytes to the file", testDownload),
+    property("test download should write to the default file without a usable name", testDownloadDefaultFilename),
     property("test Http.download should save the file in the given directory", testHttpDownload),
     property("test Http.download should save the file with the name in filename*", testHttpDownloadExtendedFilename),
   )
@@ -89,6 +94,85 @@ object DownloadSpec extends Properties {
       URI.create(s"http://localhost:8000/$filename"),
       contentDisposition(List("inline", "attachment"))
     ) ==== filename
+
+  private def filenameFromPath(path: String): String =
+    Download.getFilename(none, URI.create(s"http://localhost:8000$path"), Response.Headers.empty)
+
+  def testEncodedPath: Result =
+    Result.all(
+      List(
+        "/files/my%20file.txt"     -> "my file.txt",
+        "/files/%ED%95%9C.txt"     -> "한.txt",
+        "/files/100%25.txt"        -> "100%.txt",
+        "/files/a+b.txt"           -> "a+b.txt",
+        "/files/.hidden"           -> ".hidden",
+        "/files/..a"               -> "..a",
+        "/files/a%2Fb.txt"         -> "b.txt",
+        "/files/..%2F..%2Fb.txt"   -> "b.txt",
+        "/files/a%5Cb.txt"         -> "b.txt",
+        "/files/..%5C..%5Cb.txt"   -> "b.txt",
+        "/files%0A/%00/../b.txt"   -> "b.txt",
+        "/files/b.txt?name=/a/..#" -> "b.txt",
+      ).map {
+        case (path, expected) =>
+          (filenameFromPath(path) ==== expected).log(s"path: $path")
+      }
+    )
+
+  /** The last part of each path is empty, a directory or a name that cannot be a file. */
+  private def genUnusablePath: Gen[String] =
+    for {
+      parents <- Gen.string(Gen.alphaNum, Range.linear(1, 5)).list(Range.linear(0, 3))
+      name    <- Gen.element1(
+                   "",
+                   ".",
+                   "..",
+                   "...",
+                   "%2e%2E",
+                   "%20",
+                   "..%20",
+                   "a%2F",
+                   "a%2F..",
+                   "a%5C",
+                   "..%5C..",
+                   "%00",
+                   "a%00.txt",
+                   "a%0D%0A.txt",
+                   "a%7F.txt",
+                 )
+      query   <- Gen.element1("", "?a=b", "?name=/wrong.txt", "#wrong.txt")
+    } yield s"${(parents ++ List(name)).map(part => s"/$part").mkString}$query"
+
+  def testUnusablePath: Property =
+    for {
+      path <- genUnusablePath.log("path")
+    } yield filenameFromPath(path) ==== "download"
+
+  def testNoPath: Result =
+    Result.all(
+      List("http://localhost:8000", "http://localhost:8000?a=b", "", "?a=b", "mailto:user").map { value =>
+        (Download.getFilename(none, URI.create(value), Response.Headers.empty) ==== "download").log(s"URI: $value")
+      }
+    )
+
+  def testUnusedDefaultFilename: Property =
+    for {
+      filename <- genFilename.log("filename")
+      path     <- genUnusablePath.log("path")
+    } yield {
+      val uriWithoutFilename = URI.create(s"http://localhost:8000$path")
+      Result.all(
+        List(
+          Download.getFilename(filename.some, uriWithoutFilename, Response.Headers.empty) ==== filename,
+          Download.getFilename(
+            none,
+            uriWithoutFilename,
+            contentDisposition(List(s"filename=$filename"))
+          ) ==== filename,
+          Download.getFilename(none, uriWithoutFilename, contentDisposition(List("filename=.."))) ==== "download",
+        )
+      )
+    }
 
   private def filenameFromHeader(values: String*): String =
     Download.getFilename(none, uri, contentDisposition(values.toList))
@@ -353,6 +437,43 @@ object DownloadSpec extends Properties {
         List(
           actual ==== new File(tmpDir, filename),
           FileUtil.loadFileToByteArray(actual).toList ==== bytes.toList,
+        )
+      )
+    }
+
+  def testDownloadDefaultFilename: Property =
+    for {
+      path    <- genUnusablePath.log("path")
+      content <- Gen.string(Gen.alphaNum, Range.linear(1, 50)).log("content")
+    } yield FileUtil.runWithCleanUp("just-http-download-") { tmpDir =>
+      val dir = new File(tmpDir, "downloads")
+      dir.mkdir()
+
+      val bytes = content.getBytes(charsets.Utf8)
+
+      val actual = TestServer.withServer { exchange =>
+        exchange.sendResponseHeaders(200, bytes.length.toLong)
+        exchange.getResponseBody.write(bytes)
+      } { serverUri =>
+        Http.download(
+          Request(
+            URI.create(s"${serverUri.toString.stripSuffix("/")}$path"),
+            Request.Method.get,
+            Request.Headers.empty,
+            Request.Params.empty,
+            Body.empty
+          )
+        ) { (uri, headers, input) =>
+          Download.download(Download.FileDownload(dir, none), uri, headers, 32)(input)
+        }
+      }
+
+      Result.all(
+        List(
+          actual ==== Right(new File(dir, "download")),
+          Option(tmpDir.list()).map(_.toList) ==== Some(List("downloads")),
+          Option(dir.list()).map(_.toList) ==== Some(List("download")),
+          actual.map(FileUtil.loadFileToByteArray(_).toList) ==== Right(bytes.toList),
         )
       )
     }
