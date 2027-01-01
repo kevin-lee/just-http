@@ -55,7 +55,9 @@ object JdkClientSpec extends Properties {
     property("test JdkClient.headWithHeaders", testJdkClientHeadWithHeaders).withTests(nTimes).noShrinking,
     property("test JdkClient.headWithHeaders with params", testJdkClientHeadWithHeadersAndParams)
       .withTests(nTimes)
-      .noShrinking
+      .noShrinking,
+    example("test JdkClient.run should raise the HttpError in the effect", testJdkClientRunError),
+    example("test JdkClient.download should raise the HttpError in the effect", testJdkClientDownloadError)
   )
 
   def testJdkClientGet: Result = {
@@ -664,7 +666,7 @@ object JdkClientSpec extends Properties {
     val jdkClient = JdkClient[IO]
     val request   = Request(
       URI.create(s"http://$hostname:8000/get"),
-      Request.Method.get,
+      Request.Method.head,
       Request.Headers(headers),
       Request.Params.empty,
       Body.empty
@@ -703,6 +705,36 @@ object JdkClientSpec extends Properties {
       .map { res =>
         (res.status ==== Status(200)).log("status ==== 200")
       }
+      .unsafeRunSync()
+  }
+
+  def testJdkClientRunError: Result = {
+    val uri     = URI.create("/path")
+    val request = Request(uri, Request.Method.post, Request.Headers.empty, Request.Params.empty, Body.empty)
+    JdkClient[IO]
+      .run(request)
+      .attempt
+      .map {
+        case Left(error) =>
+          error ==== just.http.jdk.HttpError.nonAbsoluteUri(uri)
+        case Right(response) =>
+          Result.failure.log(s"An error was expected but got status ${response.status.status.toString}")
+      }
+      .unsafeRunSync()
+  }
+
+  def testJdkClientDownloadError: Result = {
+    val request = Request(
+      URI.create(s"http://$hostname:8000/put"),
+      Request.Method.put,
+      Request.Headers.empty,
+      Request.Params.empty,
+      Body.empty
+    )
+    JdkClient[IO]
+      .download(request)((_, _, _) => "downloaded")
+      .attempt
+      .map(_ ==== Left(just.http.jdk.HttpError.unsupportedMethod(request)))
       .unsafeRunSync()
   }
 

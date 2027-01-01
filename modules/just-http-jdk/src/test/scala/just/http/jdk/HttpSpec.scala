@@ -7,7 +7,7 @@ import just.http.core.Gens.ListRange
 import just.http.core.{Auth, Body, FileUtil, Gens, Request, Status}
 import just.http.core.Request.Params
 
-import java.io.File
+import java.io.{File, InputStream}
 import java.net.{URI, URLEncoder}
 import java.util.Locale
 import scala.concurrent.ExecutionContext
@@ -47,7 +47,16 @@ object HttpSpec extends Properties {
     example("test Http.head", testHttpHead),
     property("test Http.head with params", testHttpHeadWithParams).withTests(nTimes).noShrinking,
     property("test Http.headWithHeaders", testHttpHeadWithHeaders).withTests(nTimes).noShrinking,
-    property("test Http.headWithHeaders with params", testHttpHeadWithHeadersAndParams).withTests(nTimes).noShrinking
+    property("test Http.headWithHeaders with params", testHttpHeadWithHeadersAndParams).withTests(nTimes).noShrinking,
+    property("test download Http.get with headers and params", testDownloadHttpGetWithHeadersAndParams)
+      .withTests(nTimes)
+      .noShrinking,
+    property("test download Http.post with headers and params", testDownloadHttpPostWithHeadersAndParams)
+      .withTests(nTimes)
+      .noShrinking,
+    example("test download with unsupported methods", testDownloadUnsupportedMethods),
+    example("test Http.get should follow redirects", testHttpGetRedirect),
+    example("test all methods with a relative URI", testRelativeUri)
   )
 
   def testHttpGet: Result = {
@@ -594,6 +603,119 @@ object HttpSpec extends Properties {
       case Left(error) =>
         Result.failure.log(s"error: ${HttpError.render(error)}")
     }
+  }
+
+  private def readBody(headers: Response.Headers, input: InputStream): Body =
+    Response.toResponse(Status(200), headers, input).body
+
+  def testDownloadHttpGetWithHeadersAndParams: Property = for {
+    headers <- Gens.genHeaders(5, 5, ListRange((0, 10))).log("headers")
+    params  <- Gens.genUniqueAlphaNumStringPairs(5, 10, ListRange((0, 10))).log("params")
+  } yield {
+    val uri     = URI.create(s"http://$hostname:8000/get")
+    val request = Request(
+      uri,
+      Request.Method.get,
+      Request.Headers(headers.map(Request.Header(_))),
+      Params(params.map(Request.Param(_))),
+      Body.empty
+    )
+    TestUtil.getResponse(
+      Http.download(request)((uri, headers, input) => (uri, headers, readBody(headers, input)))
+    ) match {
+      case Right((actualUri, responseHeaders, body)) =>
+        Result.all(
+          List(
+            actualUri ==== uri,
+            Response.Headers.find("Content-Type", responseHeaders) ==== Some(List("application/json")),
+            Results.assertResponse(
+              body,
+              Json.Response(Json.Query(params), Json.Params.empty, Json.Headers(headers).some)
+            )
+          )
+        )
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testDownloadHttpPostWithHeadersAndParams: Property = for {
+    query   <- Gens.genUniqueUnicodeStringPairs(8, 10, ListRange((0, 5))).log("query")
+    headers <- Gens.genHeaders(5, 5, ListRange((0, 10))).log("headers")
+    params  <- Gens.genUniqueUnicodeStringPairs(10, 10, ListRange((0, 10))).log("params")
+  } yield {
+    val uri     = URI.create(s"http://$hostname:8000/post${toQueryString(query)}")
+    val request = Request(
+      uri,
+      Request.Method.post,
+      Request.Headers(headers.map(Request.Header(_))),
+      Params(params.map(Request.Param(_))),
+      Body.empty
+    )
+    TestUtil.getResponse(
+      Http.download(request)((uri, headers, input) => (uri, headers, readBody(headers, input)))
+    ) match {
+      case Right((actualUri, responseHeaders, body)) =>
+        Result.all(
+          List(
+            actualUri ==== uri,
+            Response.Headers.find("Content-Type", responseHeaders) ==== Some(List("application/json")),
+            Results.assertResponse(
+              body,
+              Json.Response(Json.Query(query), Json.Params(params), Json.Headers(headers).some)
+            )
+          )
+        )
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+  }
+
+  def testDownloadUnsupportedMethods: Result = Result.all(
+    List(Request.Method.put, Request.Method.delete, Request.Method.head).map { method =>
+      val request = Request(
+        URI.create(s"http://$hostname:8000/get"),
+        method,
+        Request.Headers.empty,
+        Params.empty,
+        Body.empty
+      )
+      Http.download(request)((_, _, _) => "downloaded") ==== Left(HttpError.UnsupportedMethod(request))
+    }
+  )
+
+  def testHttpGetRedirect: Result =
+    TestUtil.getResponse(Http.get(s"http://$hostname:8000/redirect/2", Params.empty)) match {
+      case Right(res) =>
+        Result.all(
+          List(
+            (res.status ==== Status(200)).log("status ==== 200"),
+            Results.assertResponse(res.body, Json.Response(Json.Query.empty, Json.Params.empty, None))
+          )
+        )
+
+      case Left(error) =>
+        Result.failure.log(s"error: ${HttpError.render(error)}")
+    }
+
+  def testRelativeUri: Result = {
+    val withoutQuery = List(
+      Http.post("/path", Params.empty),
+      Http.put("/path", Params.empty),
+      Http.delete("/path", Params.empty),
+    )
+    // Params are added to the URI for these methods.
+    val params       = Params(List(Request.Param("a" -> "1")))
+    val withQuery    = List(
+      Http.get("/path", params),
+      Http.head("/path", params),
+    )
+    Result.all(
+      withoutQuery.map(_ ==== Left(HttpError.NonAbsoluteUri(URI.create("/path")))) ++
+        withQuery.map(_ ==== Left(HttpError.NonAbsoluteUri(URI.create("/path?a=1"))))
+    )
   }
 
   private def toQueryString(query: List[(String, String)]): String = {
