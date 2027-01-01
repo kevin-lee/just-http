@@ -27,6 +27,9 @@ object HttpError {
   final case class IoError(ioException: IOException) extends HttpError(ioException.some)
   final case class ServerError(nonFatal: Throwable) extends HttpError(nonFatal.some)
   final case class UnsupportedMethod(request: Request) extends HttpError(none)
+
+  /** The request has a body, but its method is GET or HEAD, which cannot have one here. The request is not sent. */
+  final case class UnsupportedRequestBody(request: Request) extends HttpError(none)
   final case class UnexpectedStatus(status: Status, headers: Response.Headers, body: Body) extends HttpError(none)
 
   def unsupportedUrlConnection(urlConnection: URLConnection): HttpError =
@@ -48,6 +51,8 @@ object HttpError {
     ServerError(nonFatal)
 
   def unsupportedMethod(request: Request): HttpError = UnsupportedMethod(request)
+
+  def unsupportedRequestBody(request: Request): HttpError = UnsupportedRequestBody(request)
 
   def unexpectedStatus(status: Status, headers: Response.Headers, body: Body): HttpError =
     UnexpectedStatus(status, headers, body)
@@ -73,6 +78,9 @@ object HttpError {
 
     case UnsupportedMethod(request) =>
       s"${Request.Method.render(request.method)} method is unsupported for this request: ${request.uri.toString}"
+
+    case UnsupportedRequestBody(request) =>
+      s"${Request.Method.render(request.method)} request cannot have a body. URI: ${request.uri.toString}"
 
     case UnexpectedStatus(status, _, _) =>
       s"Unexpected status: ${status.status.toString}"

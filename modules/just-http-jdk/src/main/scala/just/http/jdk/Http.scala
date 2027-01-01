@@ -18,11 +18,13 @@ import java.net.URI
   */
 object Http extends CrossVersion {
 
+  /** It returns HttpError.UnsupportedRequestBody and sends nothing when a GET or HEAD request has a body. */
   def request(request: Request): Either[HttpError, Response] = request match {
-    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers, params, body @ _) =>
+    case Request(uri, method @ (Request.Method.Get | Request.Method.Head), headers, params, _) =>
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection    <- Connection.toHttpConnection(uriWithParams)
+        _             <- requireNoBody(request)
         _ = Connection.setMethod(connection, method)
         _ = Connection.setRequestHeaders(connection, headers)
         response <- Response.fromConnectionToResponse(connection)
@@ -41,6 +43,8 @@ object Http extends CrossVersion {
   /** It returns HttpError.IoError when the connection fails, also when the downloadHandler throws the IOException
     * from reading its InputStream. Any other exception that the downloadHandler throws is not an HttpError,
     * so this method throws it as it is.
+    *
+    * It returns HttpError.UnsupportedRequestBody and sends nothing when a GET request has a body.
     */
   def download[A](request: Request)(
     downloadHandler: (URI, Response.Headers, InputStream) => A
@@ -49,6 +53,7 @@ object Http extends CrossVersion {
       for {
         uriWithParams <- Connection.uriWithParams(uri, params)
         connection    <- Connection.toHttpConnection(uriWithParams)
+        _             <- requireNoBody(request)
         _ = Connection.setMethod(connection, Request.Method.get)
         _ = Connection.setRequestHeaders(connection, headers)
         r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
@@ -64,6 +69,10 @@ object Http extends CrossVersion {
       Left(HttpError.unsupportedMethod(request))
 
   }
+
+  /** A body has no defined meaning for GET and HEAD, and HttpURLConnection changes a GET with a body to a POST. */
+  private def requireNoBody(request: Request): Either[HttpError, Unit] =
+    Either.cond(request.body.bytes.isEmpty, (), HttpError.unsupportedRequestBody(request))
 
   private[Http] sealed trait NonGetMethod
 
