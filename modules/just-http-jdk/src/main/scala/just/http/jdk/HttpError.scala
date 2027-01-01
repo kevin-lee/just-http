@@ -10,11 +10,13 @@ import java.net.{URI, URISyntaxException, URLConnection}
   * @since 2019-05-26
   */
 @SuppressWarnings(Array("org.wartremover.warts.Null"))
-sealed abstract class HttpError(cause: Option[Throwable])
-    extends Exception(
-      show"Error: ${cause.map(_.getMessage)}",
-      cause.orNull,
-    )
+sealed abstract class HttpError(cause: Option[Throwable]) extends Exception(cause.orNull) {
+
+  /** It is not a constructor argument of Exception, because the fields of the case classes are not set yet
+    * when the constructor of Exception runs.
+    */
+  override def getMessage: String = HttpError.render(this)
+}
 
 object HttpError {
   final case class UnsupportedUrlConnection(urlConnection: URLConnection) extends HttpError(none)
