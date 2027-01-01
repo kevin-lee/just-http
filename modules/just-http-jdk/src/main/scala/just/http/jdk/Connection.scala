@@ -68,7 +68,7 @@ object Connection {
   }
 
   /** The scheme and the authority of a URI, which can both be missing. */
-  private val beforePath: Regex = "^(?:[^:/?#]+:)?(?://[^/?#]*)?".r
+  private val beforePath: Regex = "^(?:[A-Za-z][A-Za-z0-9+.-]*:)?(?://[^/?#]*)?".r
 
   private val nonAscii: Regex = "[^\\x00-\\x7F]+".r
 
@@ -76,17 +76,17 @@ object Connection {
     * It does not use URI.toASCIIString, because that method also normalizes the characters, so the URI
     * can name a different resource. A host is not encoded, because a name lookup does not decode it.
     */
-  private def percentEncodeNonAscii(uri: URI): Either[HttpError, URI] = {
-    val (schemeAndAuthority, rest) = uri.toString.splitAt(beforePath.findPrefixOf(uri.toString).fold(0)(_.length))
-    val encoded                    = nonAscii.replaceAllIn(rest, found => URLEncoder.encode(found.matched, "UTF-8"))
-    Connection.uri(s"$schemeAndAuthority$encoded")
+  private[jdk] def percentEncodeNonAscii(uri: String, charsetName: String): String = {
+    val (schemeAndAuthority, rest) = uri.splitAt(beforePath.findPrefixOf(uri).fold(0)(_.length))
+    val encoded                    = nonAscii.replaceAllIn(rest, found => URLEncoder.encode(found.matched, charsetName))
+    s"$schemeAndAuthority$encoded"
   }
 
   /** The path and the query of the URL have only ASCII characters, because HttpURLConnection sends them as they are
     * in the default encoding of Java. An error has the given URI.
     */
   def toUrl(uri: URI): Either[HttpError, URL] =
-    percentEncodeNonAscii(uri).flatMap { encodedUri =>
+    Connection.uri(percentEncodeNonAscii(uri.toString, "UTF-8")).flatMap { encodedUri =>
       try {
         encodedUri.toURL.asRight
       } catch {
@@ -114,30 +114,29 @@ object Connection {
     * IllegalArgumentException, or connects to the local computer when there is a user or a port but no host.
     * It uses the URL, because the host of a URI is null for some valid hosts, for example a_b.
     */
-  private def validateHostAndPort(uri: URI, url: URL): Either[HttpError, Unit] =
+  private def validateHostAndPort(url: URL): Either[String, Unit] =
     for {
-      _ <- Either.cond(url.getHost.nonEmpty, (), HttpError.malformedUrl(uri, "No host"))
-      _ <- Either.cond(
-             url.getPort <= MaxPort,
-             (),
-             HttpError.malformedUrl(uri, s"Port out of range: ${url.getPort.toString}")
-           )
+      _ <- Either.cond(url.getHost.nonEmpty, (), "No host")
+      _ <- Either.cond(url.getPort <= MaxPort, (), s"Port out of range: ${url.getPort.toString}")
     } yield ()
 
   /** An http or https URI without a host or with a port that is out of range is HttpError.MalformedUrl. */
   def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
     for {
-      validUrl      <- toUrl(uri)
-      urlConnection <- openConnection(validUrl)
-      response      <- urlConnection match {
-                         case connection: HttpsURLConnection =>
-                           validateHostAndPort(uri, validUrl).as(httpsConnection(connection))
-                         case connection: HttpURLConnection =>
-                           validateHostAndPort(uri, validUrl).as(httpConnection(connection))
-                         case urlConnection: URLConnection =>
-                           HttpError.unsupportedUrlConnection(urlConnection).asLeft
-                       }
-    } yield response
+      validUrl   <- toUrl(uri)
+      connection <- openHttpConnection(validUrl)(HttpError.malformedUrl(uri, _))
+    } yield connection
+
+  /** The function gets the reason when the host or the port of the url is invalid. */
+  private[jdk] def openHttpConnection(url: URL)(toError: String => HttpError): Either[HttpError, HttpConnection] =
+    openConnection(url).flatMap {
+      case connection: HttpsURLConnection =>
+        validateHostAndPort(url).bimap(toError, _ => httpsConnection(connection))
+      case connection: HttpURLConnection =>
+        validateHostAndPort(url).bimap(toError, _ => httpConnection(connection))
+      case urlConnection: URLConnection =>
+        HttpError.unsupportedUrlConnection(urlConnection).asLeft
+    }
 
   def setMethod(connection: HttpConnection, requestMethod: Request.Method): Unit =
     connection.httpUrlConnection.setRequestMethod(Request.Method.render(requestMethod))

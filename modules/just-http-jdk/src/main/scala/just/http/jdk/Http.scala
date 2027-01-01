@@ -27,7 +27,8 @@ object Http extends CrossVersion {
         _             <- requireNoBody(request)
         _ = Connection.setMethod(connection, method)
         _ = Connection.setRequestHeaders(connection, headers)
-        response <- Response.fromConnectionToResponse(connection)
+        last     <- Redirect.follow(uriWithParams, connection, method, headers)
+        response <- Response.fromConnectionToResponse(last)
       } yield response
 
     case Request(uri, Request.Method.Post, headers, params, body) =>
@@ -56,7 +57,8 @@ object Http extends CrossVersion {
         _             <- requireNoBody(request)
         _ = Connection.setMethod(connection, Request.Method.get)
         _ = Connection.setRequestHeaders(connection, headers)
-        r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
+        last <- Redirect.follow(uriWithParams, connection, Request.Method.get, headers)
+        r    <- Response.fromSuccessfulConnection(last)((_, headers, input) => downloadHandler(uri, headers, input))
       } yield r
 
     case Request(uri, Request.Method.Post, headers, params, body) =>

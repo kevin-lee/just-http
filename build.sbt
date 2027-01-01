@@ -89,6 +89,9 @@ def module(projectName: String): Project = {
             Seq.empty
         }
       },
+      // The constructors of URL are deprecated since Java 20. @nowarn does not work here, because it is an error
+      // with an older Java, where it is unused. WartRemover still reports each use of these constructors.
+      scalacOptions += "-Wconf:msg=constructor URL in class URL is deprecated:s",
       libraryDependencies ++=
         List(libs.cats) ++
           libs.hedgehog ++
