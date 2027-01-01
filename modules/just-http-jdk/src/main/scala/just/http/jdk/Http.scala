@@ -37,6 +37,10 @@ object Http extends CrossVersion {
       processNonGetMethod(uri, NonGetMethod.delete, params, headers)
   }
 
+  /** It returns HttpError.IoError when the connection fails, also when the downloadHandler throws the IOException
+    * from reading its InputStream. Any other exception that the downloadHandler throws is not an HttpError,
+    * so this method throws it as it is.
+    */
   def download[A](request: Request)(
     downloadHandler: (URI, Response.Headers, InputStream) => A
   ): Either[HttpError, A] = request match {
@@ -92,7 +96,7 @@ object Http extends CrossVersion {
     params: Params,
     headers: Request.Headers
   ): Either[HttpError, HttpConnection] =
-    Connection.toHttpConnection(uri).map { connection =>
+    Connection.toHttpConnection(uri).flatMap { connection =>
       Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
       val byteParams = Connection.buildParams(params).getBytes(charsets.Utf8)
       val length     = byteParams.length
@@ -110,11 +114,13 @@ object Http extends CrossVersion {
       connection.httpUrlConnection.setDoOutput(true)
       connection.httpUrlConnection.setInstanceFollowRedirects(false)
       connection.httpUrlConnection.setUseCaches(false)
-      IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) { outputStream =>
-        outputStream.write(byteParams)
-        outputStream.flush()
+      Connection.catchIoException {
+        IoUtil.tryWith(new DataOutputStream(connection.httpUrlConnection.getOutputStream)) { outputStream =>
+          outputStream.write(byteParams)
+          outputStream.flush()
+        }
+        connection
       }
-      connection
     }
 
   def head(url: String, params: Params): Either[HttpError, Response] =
