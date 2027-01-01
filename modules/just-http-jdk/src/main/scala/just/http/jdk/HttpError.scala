@@ -1,11 +1,10 @@
 package just.http.jdk
 
 import cats.syntax.all._
-import just.http.core.{Body, Request, Status}
+import just.http.core.{Body, Request, Status, UriSecrets}
 
 import java.io.IOException
 import java.net.{URI, URISyntaxException, URLConnection}
-import scala.util.matching.Regex
 
 /** @author Kevin Lee
   * @since 2019-05-26
@@ -26,7 +25,7 @@ object HttpError {
     * the message of the cause.
     */
   final case class UriSyntaxError(uri: String, uriSyntaxException: URISyntaxException)
-      extends HttpError(HttpError.hideSecretsInCause(uriSyntaxException).some)
+      extends HttpError(UriSecrets.hideInUriSyntaxException(uriSyntaxException).some)
   final case class NonAbsoluteUri(uri: URI) extends HttpError(none)
   final case class MalformedUrl(uri: URI, message: String) extends HttpError(none)
   final case class IoError(ioException: IOException) extends HttpError(ioException.some)
@@ -67,16 +66,16 @@ object HttpError {
     */
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
-      s"URLConnection is not supported. URLConnection: ${hideSecrets(urlConnection.toString)}"
+      s"URLConnection is not supported. URLConnection: ${UriSecrets.hide(urlConnection.toString)}"
 
     case UriSyntaxError(uri, uriSyntaxException) =>
-      s"URI syntax error: URI: ${hideSecrets(uri)} - ${hideSecretsInCause(uriSyntaxException).getMessage}"
+      s"URI syntax error: URI: ${UriSecrets.hide(uri)} - ${UriSecrets.hideInUriSyntaxException(uriSyntaxException).getMessage}"
 
     case NonAbsoluteUri(uri) =>
-      s"URI is not absolute. URI: ${hideSecrets(uri.toString)}"
+      s"URI is not absolute. URI: ${UriSecrets.hide(uri.toString)}"
 
     case MalformedUrl(uri, message) =>
-      s"${hideSecrets(message)}. URL: ${hideSecrets(uri.toString)}"
+      s"${UriSecrets.hide(message)}. URL: ${UriSecrets.hide(uri.toString)}"
 
     case IoError(ioException) =>
       s"IOException: ${messageOrClassName(ioException)}"
@@ -85,38 +84,13 @@ object HttpError {
       s"ServerError: ${messageOrClassName(nonFatal)}"
 
     case UnsupportedMethod(request) =>
-      s"${Request.Method.render(request.method)} method is unsupported for this request: ${hideSecrets(request.uri.toString)}"
+      s"${Request.Method.render(request.method)} method is unsupported for this request: ${UriSecrets.hide(request.uri.toString)}"
 
     case UnsupportedRequestBody(request) =>
-      s"${Request.Method.render(request.method)} request cannot have a body. URI: ${hideSecrets(request.uri.toString)}"
+      s"${Request.Method.render(request.method)} request cannot have a body. URI: ${UriSecrets.hide(request.uri.toString)}"
 
     case UnexpectedStatus(status, _, _) =>
       s"Unexpected status: ${status.status.toString}"
-  }
-
-  /** The user info is in the authority, which starts with two slashes after the scheme, or at the start of the text
-    * when there is no scheme. It ends at the last at sign of the authority.
-    */
-  private val userInfo: Regex = "(^|:)//[^/?#]*@".r
-
-  private val query: Regex = "\\?[^#]+".r
-
-  /** It uses the text and not the parts of a URI, because an invalid URI has no parts, and a URL can be inside
-    * another one or inside a message of Java.
-    */
-  private def hideSecrets(text: String): String =
-    query.replaceAllIn(userInfo.replaceAllIn(text, "$1//***@"), "?***")
-
-  /** The index still refers to the given text. */
-  private def hideSecretsInCause(cause: URISyntaxException): URISyntaxException = {
-    val input = hideSecrets(cause.getInput)
-    if (input === cause.getInput) {
-      cause
-    } else {
-      val causeWithoutSecrets = new URISyntaxException(input, cause.getReason, cause.getIndex)
-      causeWithoutSecrets.setStackTrace(cause.getStackTrace)
-      causeWithoutSecrets
-    }
   }
 
   /** getMessage is null when the exception has no message. */
