@@ -33,9 +33,15 @@ object TestServer {
     * So the response can be invalid, cut or empty.
     */
   def withRawServer[A](response: String)(f: URI => A): A =
+    withRawHandler(_ => response.getBytes(charsets.Utf8))(f)
+
+  /** Run f with the URI of a local server that sends the bytes from the handler as they are and closes the connection.
+    * The handler gets the request line and the headers as the client sent them, with one character for each byte.
+    */
+  def withRawHandler[A](handler: String => Array[Byte])(f: URI => A): A =
     IoUtil.tryWith(new ServerSocket(0, 50, InetAddress.getLoopbackAddress)) { server =>
       val thread = new Thread(new Runnable {
-        override def run(): Unit = serve(server, response)
+        override def run(): Unit = serve(server, handler)
       })
       thread.setDaemon(true)
       thread.start()
@@ -44,29 +50,29 @@ object TestServer {
 
   /** It stops when the server socket is closed, because accept throws SocketException then. */
   @tailrec
-  private def serve(server: ServerSocket, response: String): Unit = {
+  private def serve(server: ServerSocket, handler: String => Array[Byte]): Unit = {
     val accepted =
       try Option(server.accept())
       catch { case _: SocketException => None }
     accepted match {
       case Some(socket) =>
-        try IoUtil.tryWith(socket)(respond(_, response))
+        try IoUtil.tryWith(socket)(respond(_, handler))
         catch { case _: SocketException => () }
-        serve(server, response)
+        serve(server, handler)
       case None => ()
     }
   }
 
   /** It reads the request up to the empty line after the headers, so the request must have no body. */
-  private def respond(socket: Socket, response: String): Unit = {
+  private def respond(socket: Socket, handler: String => Array[Byte]): Unit = {
     val input = socket.getInputStream
     Iterator
       .continually(input.read())
       .takeWhile(_ >= 0)
       .map(_.toChar)
-      .scanLeft("")((last, char) => s"$last${char.toString}".takeRight(4))
-      .find(_.contentEquals("\r\n\r\n"))
-      .foreach(_ => socket.getOutputStream.write(response.getBytes(charsets.Utf8)))
+      .scanLeft("")((head, char) => s"$head${char.toString}")
+      .find(_.endsWith("\r\n\r\n"))
+      .foreach(head => socket.getOutputStream.write(handler(head)))
   }
 
 }
