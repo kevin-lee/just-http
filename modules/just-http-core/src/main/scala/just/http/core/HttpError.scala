@@ -2,16 +2,23 @@ package just.http.core
 
 import cats.syntax.all._
 
+import java.net.URISyntaxException
 import scala.annotation.tailrec
 
-/** @author Kevin Lee
+/** The message shows the user info and the query of the URI as ***, because they can have a password or a token.
+  * The fields of the errors have the whole URI.
+  *
+  * getCause is not the given cause when that is a URISyntaxException with a user info or a query in its text, because
+  * a stack trace shows the message of the cause.
+  *
+  * @author Kevin Lee
   * @since 2022-02-27
   */
 @SuppressWarnings(Array("org.wartremover.warts.Null"))
 abstract class HttpError(request: Request, cause: Option[Throwable])
     extends Exception(
-      show"Error when sending: ${request.method} ${request.uri.toString}",
-      cause.orNull,
+      show"Error when sending: ${request.method} ${UriSecrets.hide(request.uri.toString)}",
+      cause.map(HttpError.hideSecretsInCause).orNull,
     )
 
 object HttpError {
@@ -37,6 +44,11 @@ object HttpError {
 
   def unexpectedStatus(request: Request, status: Status, body: Option[String]): HttpError =
     UnexpectedStatus(request, status, body)
+
+  private def hideSecretsInCause(cause: Throwable): Throwable = cause match {
+    case uriSyntaxException: URISyntaxException => UriSecrets.hideInUriSyntaxException(uriSyntaxException)
+    case other => other
+  }
 
   @tailrec
   def otherHttpException(request: Request, ex: Exception): Option[HttpError] = ex match {
