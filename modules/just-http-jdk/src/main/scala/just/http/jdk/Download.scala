@@ -29,6 +29,9 @@ object Download {
     }
   }
 
+  /** It uses the given filename, the filename in the Content-Disposition header or the last part of the path
+    * in this order. The filename from the header has no directories, but the given filename is used as it is.
+    */
   def getFilename(
     filename: Option[String],
     uri: URI,
@@ -39,18 +42,7 @@ object Download {
         Response
           .Headers
           .find(Constants.Headers.ContentDisposition, headers)
-          .flatMap { values =>
-            values
-              .map { value =>
-                val start = value.indexOf("filename=")
-                if (start >= 0)
-                  value.substring("filename=\"".length, value.length - 1).some
-                else
-                  none[String]
-              }
-              .find(_.isDefined)
-              .flatten
-          }
+          .flatMap(_.collectFirstSome(ContentDisposition.findFilename))
       )
       .getOrElse {
         val path = uri.getPath
