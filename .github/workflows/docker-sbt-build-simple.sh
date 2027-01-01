@@ -17,9 +17,9 @@ else
   export CI_BRANCH="${GITHUB_REF#refs/heads/}"
   if [[ "$CI_BRANCH" == "master" || "$CI_BRANCH" == "release" ]]
   then
-    sbt ++${SCALA_VERSION} clean test packagedArtifacts
+    sbt "++${SCALA_VERSION}!" clean test packagedArtifacts
   else
-    sbt ++${SCALA_VERSION} clean test package
+    sbt "++${SCALA_VERSION}!" clean test package
   fi
 
   echo "============================================"
