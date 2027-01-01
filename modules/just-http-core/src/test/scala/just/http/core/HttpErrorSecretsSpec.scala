@@ -72,6 +72,8 @@ object HttpErrorSecretsSpec extends Properties {
         "jar:http://user:password@localhost/a.jar!/"           -> "jar:http://***@localhost/a.jar!/",
         "http://localhost/?a=b?c=d"                            -> "http://localhost/?***",
         "/put?token=secret"                                    -> "/put?***",
+        "user:password@localhost:8000/put"                     -> "***@localhost:8000/put",
+        "http://user:pass/word@localhost:8000/put"             -> "http://***@localhost:8000/put",
       ).map { case (uri, expected) => assertMessages(uri, expected) }
     )
 

@@ -1,0 +1,153 @@
+package just.http.core
+
+import hedgehog._
+import hedgehog.runner._
+
+/** @author Kevin Lee
+  * @since 2027-01-02
+  */
+object UriSecretsSpec extends Properties {
+
+  override def tests: List[Test] = List(
+    property("test hide should hide a password that is not percent-encoded", testPasswordNotEncoded),
+    property("test hide should hide a password in a URI without a scheme", testPasswordWithoutScheme),
+    example("test hide should hide each form of a misplaced user info", testMisplacedUserInfo),
+    example("test hide should not change a URI without a user info and a query", testUriWithoutSecrets),
+    property("test hide should not change an at sign after a valid host and port", testAtSignAfterHostAndPort),
+    example("test hideInText should hide a misplaced user info of a URL inside the text", testText),
+    example("test hasMisplacedUserInfo", testHasMisplacedUserInfo),
+  )
+
+  private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
+
+  /** Each part of the password has the text secret. Between the parts, there is a character that ends the authority. */
+  private def genPassword: Gen[String] =
+    for {
+      first     <- genText
+      delimiter <- Gen.element1("/", "#", "?", "@/", "/@", ":/", "?@", "#/?")
+      second    <- genText
+    } yield s"secret-$first${delimiter}secret-$second"
+
+  private def genUser: Gen[String] =
+    Gen.choice1(genText, genText.map(name => s"$name@example.com"))
+
+  private def assertNoSecret(uri: String): Result =
+    Result.diff(UriSecrets.hide(uri), "secret-")(!_.contains(_)).log(s"uri: $uri")
+
+  def testPasswordNotEncoded: Property = for {
+    scheme   <- Gen.element1("http", "https", "HTTP", "ftp", "jar:http").log("scheme")
+    user     <- genUser.log("user")
+    password <- genPassword.log("password")
+  } yield assertNoSecret(s"$scheme://$user:$password@localhost:8000/put")
+
+  def testPasswordWithoutScheme: Property = for {
+    user     <- genUser.log("user")
+    password <- Gen.choice1(genPassword, genText.map(text => s"secret-$text")).log("password")
+  } yield assertNoSecret(s"$user:$password@localhost:8000/put")
+
+  private def assertEach(hide: String => String)(cases: List[(String, String)]): Result =
+    Result.all(cases.map { case (text, expected) => (hide(text) ==== expected).log(s"text: $text") })
+
+  def testMisplacedUserInfo: Result =
+    assertEach(UriSecrets.hide)(
+      List(
+        "user:password@localhost:8000/put"                -> "***@localhost:8000/put",
+        "user:password@localhost:8000/put?token=secret"   -> "***@localhost:8000/put?***",
+        "user:pass/word@localhost/put"                    -> "***@localhost/put",
+        "me@example.com:password@localhost/put"           -> "***@localhost/put",
+        "token@localhost/put"                             -> "***@localhost/put",
+        "http://user:pass/word@localhost:8000/put"        -> "http://***@localhost:8000/put",
+        "http://user:pass#word@localhost:8000/put"        -> "http://***@localhost:8000/put",
+        "http://user:/password@localhost/put"             -> "http://***@localhost/put",
+        "http://user:pa/ss@wo/rd@localhost/put"           -> "http://***@localhost/put",
+        "http://user:p@ss/word@localhost/put"             -> "http://***@localhost/put",
+        "user:p@ss/word@localhost/put"                    -> "***@localhost/put",
+        "http://user:password@localhost/put?a=b@c"        -> "http://***@localhost/put?***",
+        // It has the same form as the one with the password p@ss/word.
+        "http://user:password@localhost/users/@me"        -> "http://***@me",
+        "http://user:pass\n/word@localhost/put"           -> "http://***@localhost/put",
+        "http://user:123456/word@localhost/put"           -> "http://***@localhost/put",
+        "http://user:12a/word@localhost/put"              -> "http://***@localhost/put",
+        "http://me@example.com:pass/word@localhost/put"   -> "http://***@localhost/put",
+        "http://user:pass/word@localhost/put?token=a"     -> "http://***@localhost/put?***",
+        "http://user:pass/word@[::1]:8000/put"            -> "http://***@[::1]:8000/put",
+        "//user:pass/word@localhost/put"                  -> "//***@localhost/put",
+        "jar:http://user:pass/word@localhost/a.jar!/"     -> "jar:http://***@localhost/a.jar!/",
+        // The text after the at sign can be the end of a secret in the query.
+        "http://user:pass?word@localhost:8000/put"        -> "http://***",
+        "http://user:pass?wo\nrd@localhost/put"           -> "http://***",
+        "http://user:pass/word@localhost/?token=a@secret" -> "http://***",
+        "http://localhost:80a/?token=a@secret"            -> "http://***",
+        // The number of slashes after the scheme is wrong.
+        "http:user:password@localhost/put"                -> "http:***@localhost/put",
+        "http:/user:password@localhost/put"               -> "http:/***@localhost/put",
+        "https:///user:pass/word@localhost/put"           -> "https:///***@localhost/put",
+      )
+    )
+
+  private val urisWithoutSecrets: List[String] = List(
+    "http://localhost/users/@me",
+    "http://localhost:8000/users/@me",
+    "http://localhost:65535/a:b@c",
+    "http://localhost/a:b@c#top",
+    "http://localhost/a//b:c@d",
+    "http://localhost#a:b@c",
+    "http://[::1]/users/@me",
+    "http://[::1]:8000/users/@me",
+    "http://한글.example/값/@me",
+    "http:///users/@me",
+    "localhost/users/@me",
+    "localhost:8000/users/@me",
+    "/users/a:b@c",
+    "//localhost/users/@me",
+    "@me",
+    "mailto:user@localhost",
+    "MAILTO:user@localhost",
+    "jar:file:/home/@me/a.jar!/b",
+    "file:/home/a:b@c",
+    "file:///home/a:b@c",
+    "http://user:pass/word",
+    "user:password",
+    "",
+  )
+
+  def testUriWithoutSecrets: Result =
+    assertEach(UriSecrets.hide)(urisWithoutSecrets.map(uri => uri -> uri))
+
+  def testAtSignAfterHostAndPort: Property =
+    for {
+      host <- genText.log("host")
+      port <- Gen.int(Range.linear(0, 65535)).log("port")
+      path <- genText.log("path")
+    } yield assertEach(UriSecrets.hide)(
+      List(
+        s"http://$host:${port.toString}/$path:@$path",
+        s"http://$host/$path:@$path",
+        s"$host:${port.toString}/@$path",
+      ).map(uri => uri -> uri)
+    )
+
+  def testText: Result =
+    assertEach(UriSecrets.hideInText)(
+      List(
+        "Connection:http://user:pass/word@localhost/a"  -> "Connection:http://***@localhost/a",
+        "Connection:http://user:password@localhost/?a"  -> "Connection:http://***@localhost/?***",
+        "Connection:mailto:user@localhost"              -> "Connection:mailto:user@localhost",
+        "Connection:jar:file:/home/@me/a.jar!/"         -> "Connection:jar:file:/home/@me/a.jar!/",
+        "invalid url: foo://user:pass#word@localhost/a" -> "invalid url: foo://***@localhost/a",
+        "No user@localhost"                             -> "No user@localhost",
+      )
+    )
+
+  def testHasMisplacedUserInfo: Result =
+    Result.all(
+      List(
+        "user:password@localhost/",
+        "http://user:pass/word@localhost/",
+        "http://user:pass?word@localhost/",
+        "http:/user:password@localhost/",
+      ).map(uri => (UriSecrets.hasMisplacedUserInfo(uri) ==== true).log(s"uri: $uri")) ++
+        ("http://user:password@localhost:99999/?a=b" :: "http://user:p@ss/word@localhost/" :: urisWithoutSecrets)
+          .map(uri => (UriSecrets.hasMisplacedUserInfo(uri) ==== false).log(s"uri: $uri"))
+    )
+}
