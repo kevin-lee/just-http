@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
   * an IOException that the response handler throws for a different reason, such as a file that it cannot write.
   *
   * Reading the end of the body throws an IOException when the body has fewer bytes than the contentLength,
-  * because HttpURLConnection does not report the missing bytes before Java 25. The message is the same as
-  * the one in Java 25, and as the one for a cut body with Transfer-Encoding: chunked.
+  * because HttpURLConnection does not report the missing bytes before Java 24 (JDK-8335135). The message is
+  * the same as the one in Java 24, and as the one for a cut body with Transfer-Encoding: chunked.
   *
   * @author Kevin Lee
   * @since 2027-01-01
