@@ -11,6 +11,8 @@ import java.net.URI
   */
 object Download {
 
+  private val DefaultFilename: String = "download"
+
   final case class FileDownload(dir: File, filename: Option[String])
 
   def download(
@@ -32,6 +34,8 @@ object Download {
   /** It uses the given filename, the filename in the Content-Disposition header or the last part of the path
     * in this order. The filename from the header has no directories, but the given filename is used as it is.
     * The filename* parameter in the header has priority over the filename parameter.
+    *
+    * When none of them has a usable filename, for example when the path ends with "/" or "..", it is "download".
     */
   def getFilename(
     filename: Option[String],
@@ -45,9 +49,13 @@ object Download {
           .find(Constants.Headers.ContentDisposition, headers)
           .flatMap(_.collectFirstSome(ContentDisposition.findFilename))
       )
-      .getOrElse {
-        val path = uri.getPath
-        path.substring(path.lastIndexOf("/") + 1)
-      }
+      .orElse(findFilenameInPath(uri))
+      .getOrElse(DefaultFilename)
+
+  /** The path is decoded, so it can have a backslash or a control character. It is null for an opaque URI. */
+  private def findFilenameInPath(uri: URI): Option[String] =
+    Option(uri.getPath)
+      .flatMap(ContentDisposition.toUsableFilename)
+      .filterNot(_.exists(_.isControl))
 
 }

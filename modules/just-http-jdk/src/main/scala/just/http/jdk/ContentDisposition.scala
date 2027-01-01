@@ -108,7 +108,8 @@ private[jdk] object ContentDisposition {
       .catchOnly[CharacterCodingException](charset.newDecoder().decode(ByteBuffer.wrap(bytes)).toString)
       .toOption
 
-  private def toUsableFilename(filename: String): Option[String] =
+  /** It removes the directories. It returns None when the rest has only dots and white space, for example "..". */
+  def toUsableFilename(filename: String): Option[String] =
     removeDirectories(filename).some.filter(isUsable)
 
   private def removeDirectories(filename: String): String =
