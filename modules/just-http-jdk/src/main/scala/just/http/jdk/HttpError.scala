@@ -71,10 +71,10 @@ object HttpError {
       s"$message. URL: ${uri.toString}"
 
     case IoError(ioException) =>
-      s"IOException: ${ioException.getMessage}"
+      s"IOException: ${messageOrClassName(ioException)}"
 
     case ServerError(nonFatal) =>
-      s"ServerError: ${nonFatal.getMessage}"
+      s"ServerError: ${messageOrClassName(nonFatal)}"
 
     case UnsupportedMethod(request) =>
       s"${Request.Method.render(request.method)} method is unsupported for this request: ${request.uri.toString}"
@@ -85,4 +85,8 @@ object HttpError {
     case UnexpectedStatus(status, _, _) =>
       s"Unexpected status: ${status.status.toString}"
   }
+
+  /** getMessage is null when the exception has no message. */
+  private def messageOrClassName(throwable: Throwable): String =
+    Option(throwable.getMessage).getOrElse(throwable.getClass.getName)
 }
