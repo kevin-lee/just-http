@@ -4,9 +4,10 @@ import just.http.CrossVersion
 import just.http.core.Body
 import just.http.core.Constants.charsets
 //import just.http.jdk.{Request => _}
-import just.http.core.{IoUtil, Status}
+import just.http.core.IoUtil
 import just.http.core.Request
 import just.http.core.Request.Params
+import just.http.jdk.Connection.HttpConnection
 
 import java.io.{DataOutputStream, InputStream}
 import java.net.URI
@@ -45,13 +46,14 @@ object Http extends CrossVersion {
         connection    <- Connection.toHttpConnection(uriWithParams)
         _ = Connection.setMethod(connection, Request.Method.get)
         _ = Connection.setRequestHeaders(connection, headers)
-        r <- Response.fromConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
+        r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
       } yield r
 
     case Request(uri, Request.Method.Post, headers, params, _) =>
-      processNonGetMethodWithResponseHandler(uri, NonGetMethod.post, params, headers)((_, headers, input) =>
-        downloadHandler(uri, headers, input)
-      )
+      for {
+        connection <- sendNonGetMethod(uri, NonGetMethod.post, params, headers)
+        r <- Response.fromSuccessfulConnection(connection)((_, headers, input) => downloadHandler(uri, headers, input))
+      } yield r
 
     case request: Request =>
       Left(HttpError.unsupportedMethod(request))
@@ -82,17 +84,15 @@ object Http extends CrossVersion {
     params: Params,
     headers: Request.Headers
   ): Either[HttpError, Response] =
-    processNonGetMethodWithResponseHandler(uri, method, params, headers)(Response.toResponse)
+    sendNonGetMethod(uri, method, params, headers).flatMap(Response.fromConnectionToResponse)
 
-  private def processNonGetMethodWithResponseHandler[A](
+  private def sendNonGetMethod(
     uri: URI,
     method: NonGetMethod,
     params: Params,
     headers: Request.Headers
-  )(
-    responseHandler: (Status, Response.Headers, InputStream) => A
-  ): Either[HttpError, A] =
-    Connection.toHttpConnection(uri).flatMap { connection =>
+  ): Either[HttpError, HttpConnection] =
+    Connection.toHttpConnection(uri).map { connection =>
       Connection.setMethod(connection, NonGetMethod.toRequestMethod(method))
       val byteParams = Connection.buildParams(params).getBytes(charsets.Utf8)
       val length     = byteParams.length
@@ -114,7 +114,7 @@ object Http extends CrossVersion {
         outputStream.write(byteParams)
         outputStream.flush()
       }
-      Response.fromConnection(connection)(responseHandler)
+      connection
     }
 
   def head(url: String, params: Params): Either[HttpError, Response] =
