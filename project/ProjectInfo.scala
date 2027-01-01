@@ -34,10 +34,10 @@ object ProjectInfo {
 
     val ProjectVersion = "0.1.0-SNAPSHOT"
 
-    val ProjectScalaVersion = "2.13.18"
+    val ProjectScalaVersion = "3.9.0"
 
     // Add Scala 3 when the code compiles with it.
-    val CrossScalaVersions: Seq[String] = Seq(ProjectScalaVersion, "2.12.20")
+    val CrossScalaVersions: Seq[String] = Seq(ProjectScalaVersion, "2.13.18", "2.12.20")
 
     val HedgehogVersion = "0.16.0"
 
@@ -96,6 +96,9 @@ object ProjectInfo {
     lazy val refined4sCore         = "io.kevinlee" %% "refined4s-core"          % props.Refined4s
     lazy val refined4sCats         = "io.kevinlee" %% "refined4s-cats"          % props.Refined4s
     lazy val refined4sExtrasRender = "io.kevinlee" %% "refined4s-extras-render" % props.Refined4s
+
+    lazy val refined4SRefinedCompatScala2 = "io.kevinlee" %% "refined4s-refined-compat-scala2" % props.Refined4s
+    lazy val refined4SRefinedCompatScala3 = "io.kevinlee" %% "refined4s-refined-compat-scala3" % props.Refined4s
 
     lazy val extrasTestingToolsEffectie = "io.kevinlee" %% "extras-testing-tools-effectie" % props.ExtrasVersion % Test
 

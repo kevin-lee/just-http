@@ -1,7 +1,6 @@
 package just.http.core
 
 import cats.syntax.all._
-import io.estatico.newtype.macros.newtype
 
 import java.util.Locale
 
@@ -10,13 +9,7 @@ import java.util.Locale
   */
 final case class Response(status: Status, headers: Response.Headers, body: Body)
 
-object Response {
-
-  @newtype case class Header(value: (String, List[String]))
-  object Header {
-    def unapply(header: Header): Some[(String, List[String])] =
-      Some(header.value)
-  }
+object Response extends ResponseCompat {
 
   final case class Headers(headers: List[Header]) extends AnyVal
 
