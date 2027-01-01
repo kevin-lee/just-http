@@ -21,6 +21,8 @@ object HttpErrorSpec extends Properties {
     property("test ServerError", testServerError),
     example("test UnsupportedMethod", testUnsupportedMethod),
     property("test UnexpectedStatus", testUnexpectedStatus),
+    example("test the message when the cause has no message", testCauseWithoutMessage),
+    property("test the message should not have the headers, the params and the body", testMessageWithoutSecrets),
   )
 
   private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
@@ -36,6 +38,7 @@ object HttpErrorSpec extends Properties {
         actual ==== expected,
         Option(actual.getCause) ==== expectedCause,
         HttpError.render(actual) ==== expectedRendered,
+        actual.getMessage ==== expectedRendered,
       )
     )
 
@@ -139,4 +142,46 @@ object HttpErrorSpec extends Properties {
         )
     }
   )
+
+  def testCauseWithoutMessage: Result = {
+    val ioException = new IOException()
+    val nonFatal    = new RuntimeException()
+    Result.all(
+      List(
+        assertError(
+          HttpError.ioError(ioException),
+          HttpError.IoError(ioException),
+          Some(ioException),
+          "IOException: null"
+        ),
+        assertError(
+          HttpError.serverError(nonFatal),
+          HttpError.ServerError(nonFatal),
+          Some(nonFatal),
+          "ServerError: null"
+        ),
+      )
+    )
+  }
+
+  def testMessageWithoutSecrets: Property = for {
+    secret <- genText.map(text => s"secret-$text").log("secret")
+  } yield {
+    val body    = Body(secret.getBytes("UTF-8"))
+    val request = Request(
+      URI.create("http://localhost:8000/get"),
+      Request.Method.put,
+      Request.Headers(List(Request.Header("Authorization" -> secret))),
+      Request.Params(List(Request.Param("token" -> secret))),
+      body
+    )
+    val headers = Response.Headers(List(Response.Header("Set-Cookie" -> List(secret))))
+    Result.all(
+      List(
+        HttpError.unsupportedMethod(request).getMessage ====
+          "PUT method is unsupported for this request: http://localhost:8000/get",
+        HttpError.unexpectedStatus(Status(404), headers, body).getMessage ==== "Unexpected status: 404",
+      )
+    )
+  }
 }

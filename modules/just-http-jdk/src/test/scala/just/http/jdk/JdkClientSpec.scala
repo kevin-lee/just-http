@@ -718,7 +718,14 @@ object JdkClientSpec extends Properties {
       .attempt
       .map {
         case Left(error) =>
-          error ==== just.http.jdk.HttpError.nonAbsoluteUri(uri)
+          Result.all(
+            List(
+              error ==== just.http.jdk.HttpError.nonAbsoluteUri(uri),
+              error.getMessage ==== "URI is not absolute. URI: /path",
+              // The first line of the stack trace
+              error.toString ==== "just.http.jdk.HttpError$NonAbsoluteUri: URI is not absolute. URI: /path",
+            )
+          )
         case Right(response) =>
           Result.failure.log(s"An error was expected but got status ${response.status.status.toString}")
       }
@@ -777,8 +784,13 @@ object JdkClientSpec extends Properties {
       .download(request)((_, _, _) => "downloaded")
       .attempt
       .map {
-        case Left(just.http.jdk.HttpError.UnexpectedStatus(status, _, _)) =>
-          status ==== Status(404)
+        case Left(error @ just.http.jdk.HttpError.UnexpectedStatus(status, _, _)) =>
+          Result.all(
+            List(
+              status ==== Status(404),
+              error.getMessage ==== "Unexpected status: 404",
+            )
+          )
         case Left(error) =>
           Result.failure.log(s"UnexpectedStatus was expected but got: ${String.valueOf(error.getMessage)}")
         case Right(result) =>
