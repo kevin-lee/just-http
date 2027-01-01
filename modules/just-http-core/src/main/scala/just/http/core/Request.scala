@@ -49,11 +49,29 @@ object Request extends RequestCompat {
     implicit val methodShow: Show[Method] = Show.fromToString
   }
 
-  final case class Headers(headers: List[Header])
+  /** toString shows this text instead of a value that can be a secret. */
+  private val hiddenValue: String = "***"
+
+  final case class Headers(headers: List[Header]) {
+
+    /** It hides the values of the standard headers that hold credentials. It shows the values of all other headers,
+      * also of a custom header with a secret, for example X-Api-Key.
+      */
+    override def toString: String = s"Headers(${Headers.hideCredentials(headers).toString})"
+  }
 
   object Headers {
 
+    private val credentialHeaderNames: List[String] =
+      List("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie")
+
     def empty: Headers = Headers(List.empty)
+
+    private def hideCredentials(headers: List[Header]): List[(String, String)] =
+      headers.map {
+        case Header(name, value) =>
+          (name, if (credentialHeaderNames.exists(_.equalsIgnoreCase(name))) hiddenValue else value)
+      }
 
     implicit class HeadersOps(private val headers: Headers) extends AnyVal {
 
@@ -65,9 +83,16 @@ object Request extends RequestCompat {
     }
   }
 
-  final case class Params(params: List[Param])
+  final case class Params(params: List[Param]) {
+
+    /** It shows only the names, because the value of any param can be a secret. */
+    override def toString: String = s"Params(${Params.hideValues(params).toString})"
+  }
   object Params {
     def empty: Params = Params(List.empty)
+
+    private def hideValues(params: List[Param]): List[(String, String)] =
+      params.map { case Param(name, _) => (name, hiddenValue) }
 
     implicit final class ParamsOps(private val params: Params) extends AnyVal {
       def +:(param: Param): Params = params.copy(param +: params.params)

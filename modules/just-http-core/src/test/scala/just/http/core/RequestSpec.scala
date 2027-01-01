@@ -8,6 +8,7 @@ import hedgehog.runner._
 import just.http.core.Request.ToRequest
 
 import java.net.URI
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2027-01-01
@@ -25,6 +26,11 @@ object RequestSpec extends Properties {
     example("test Params.empty", testParamsEmpty),
     property("test Params +: and :+", testParamsAdd),
     property("test ToRequest", testToRequest),
+    property("test Headers.toString should show the headers without credentials", testHeadersToString),
+    property("test Headers.toString should hide the credentials", testHeadersToStringWithCredentials),
+    property("test Params.toString should show only the names", testParamsToString),
+    example("test toString of Headers.empty and Params.empty", testEmptyToString),
+    property("test Request.toString should hide the credentials and the params", testRequestToString),
   )
 
   private val methodsAndNames: List[(Request.Method, String, String)] = List(
@@ -130,4 +136,56 @@ object RequestSpec extends Properties {
   def testToRequest: Property = for {
     keyword <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("keyword")
   } yield ToRequest[Search].toRequest(Search(keyword)).params.params.map(_.value) ==== List("keyword" -> keyword)
+
+  private def genCredentialHeaderName: Gen[String] = for {
+    name     <- Gen.element1("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie")
+    caseName <- Gen.element1(name, name.toLowerCase(Locale.ENGLISH), name.toUpperCase(Locale.ENGLISH))
+  } yield caseName
+
+  def testHeadersToString: Property = for {
+    pairs <- Gens.genHeaders(10, 10, Gens.ListRange((0, 10))).log("pairs")
+  } yield String.valueOf(Request.Headers(pairs.map(Request.Header(_)))) ==== s"Headers(${String.valueOf(pairs)})"
+
+  def testHeadersToStringWithCredentials: Property = for {
+    name   <- genCredentialHeaderName.log("name")
+    value  <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("value")
+    before <- Gens.genHeaders(10, 10, Gens.ListRange((0, 3))).log("before")
+    after  <- Gens.genHeaders(10, 10, Gens.ListRange((0, 3))).log("after")
+  } yield {
+    val headers = Request.Headers((before ++ List(name -> value) ++ after).map(Request.Header(_)))
+    String.valueOf(headers) ==== s"Headers(${String.valueOf(before ++ List(name -> "***") ++ after)})"
+  }
+
+  def testParamsToString: Property = for {
+    pairs <- genPairs.log("pairs")
+  } yield {
+    val namesOnly = pairs.map { case (name, _) => name -> "***" }
+    String.valueOf(Request.Params(pairs.map(Request.Param(_)))) ==== s"Params(${String.valueOf(namesOnly)})"
+  }
+
+  def testEmptyToString: Result = Result.all(
+    List(
+      String.valueOf(Request.Headers.empty) ==== "Headers(List())",
+      String.valueOf(Request.Params.empty) ==== "Params(List())",
+    )
+  )
+
+  def testRequestToString: Property = for {
+    username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
+    password <- Gen.string(Gen.alphaNum, Range.linear(6, 26)).log("password")
+    token    <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("token")
+  } yield {
+    val request = Request(
+      URI.create("http://localhost:8000/get"),
+      Request.Method.get,
+      Request.Headers(
+        List(Auth.toHeader(Auth.toBasic(username, password)), Request.Header("Accept" -> "application/json"))
+      ),
+      Request.Params(List(Request.Param("token" -> token))),
+      Body.empty
+    )
+    String.valueOf(request) ====
+      "Request(http://localhost:8000/get,Get,Headers(List((Authorization,***), (Accept,application/json)))," +
+      "Params(List((token,***))),Body(bytes.length=0))"
+  }
 }
