@@ -21,8 +21,8 @@ jobs:
           - { version: "2.12.20", binary-version: "2.12", java-version: "11", java-distribution: "temurin" }
 
     steps:
-    - uses: actions/checkout@v1
-    - uses: actions/setup-java@v4
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
       with:
         java-version: ${{ matrix.scala.java-version }}
         distribution: ${{ matrix.scala.java-distribution }}
@@ -32,7 +32,7 @@ jobs:
       run: docker compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/coursier
         key: ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -40,7 +40,7 @@ jobs:
           ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-
 
     - name: Cache Ivy
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.ivy2/cache
         key: ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -57,8 +57,8 @@ jobs:
         scala:
           - { version: "2.13.18", binary-version: "2.13", java-version: "11", java-distribution: "temurin" }
     steps:
-    - uses: actions/checkout@v1
-    - uses: actions/setup-java@v4
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
       with:
         java-version: ${{ matrix.scala.java-version }}
         distribution: ${{ matrix.scala.java-distribution }}
@@ -69,7 +69,7 @@ jobs:
       run: docker compose -f .docker/docker-compose.yml up -d web
 
     - name: Cache Coursier
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/coursier
         key: ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -77,7 +77,7 @@ jobs:
           ${{ runner.os }}-coursier-scala-${{ matrix.scala.binary-version }}-
 
     - name: Cache Ivy
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.ivy2/cache
         key: ${{ runner.os }}-ivy-scala-${{ matrix.scala.binary-version }}-${{ hashFiles('**/*.sbt') }}-${{ hashFiles('**/build.properties') }}
@@ -88,6 +88,6 @@ jobs:
       run: .github/workflows/sbt-build.sh ${{ matrix.scala.version }}
 
     - if: ${{ github.event_name == 'pull_request' }}
-      uses: codecov/codecov-action@v3
+      uses: codecov/codecov-action@v7
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
