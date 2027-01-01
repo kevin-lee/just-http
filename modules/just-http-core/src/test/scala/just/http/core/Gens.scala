@@ -5,6 +5,7 @@ import hedgehog._
 import just.http.core.Constants.charsets
 
 import java.nio.charset.Charset
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2019-09-16
@@ -73,7 +74,13 @@ object Gens {
     genUniqueAlphaNumStringPairs(length1, length2, listLength)
       .map(_.map {
         case (name, value) =>
-          (name.replace("_", "-"), value)
+          (toUnrestrictedHeaderName(name.replace("_", "-")), value)
       })
+
+  /** HttpURLConnection silently ignores the request headers whose names start with `Sec-` in any case,
+    * so a test that expects such a header to be sent fails.
+    */
+  private def toUnrestrictedHeaderName(name: String): String =
+    if (name.toLowerCase(Locale.ENGLISH).startsWith("sec-")) s"x$name" else name
 
 }
