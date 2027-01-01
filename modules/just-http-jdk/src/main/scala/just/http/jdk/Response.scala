@@ -5,7 +5,7 @@ import just.http.CrossVersion.JavaConverters._
 import just.http.core.{Body, IoUtil, Status}
 import just.http.jdk.Connection.HttpConnection
 
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, IOException, InputStream}
 import java.net.HttpURLConnection
 
 /** @author Kevin Lee
@@ -35,22 +35,37 @@ object Response {
   def fromConnectionToResponse(connection: HttpConnection): Either[HttpError, Response] =
     fromConnection(connection)(Response.toResponse)
 
-  /** It calls the responseHandler for any status. The InputStream is empty when the response has no body. */
+  /** It calls the responseHandler for any status. The InputStream is empty when the response has no body.
+    *
+    * It returns HttpError.IoError when the connection fails, also when the responseHandler throws the IOException
+    * from reading its InputStream. Any other exception that the responseHandler throws is not an HttpError,
+    * so this method throws it as it is.
+    */
   def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
   ): Either[HttpError, A] = {
     val httpUrlConnection = connection.httpUrlConnection
-    val status            = Status(httpUrlConnection.getResponseCode)
-
-    IoUtil.tryWith(openBody(httpUrlConnection, status)) { input =>
-      val headers =
-        httpUrlConnection.getHeaderFields.asScala.toList.map {
-          case (k, v) =>
-            Response.Header(k -> v.asScala.toList)
-        }
-      responseHandler(status, Response.Headers(headers), input).asRight
-    }
+    for {
+      status <- Connection.catchIoException(Status(httpUrlConnection.getResponseCode))
+      body   <- Connection.catchIoException(openBody(httpUrlConnection, status))
+      result <- handleBody(new ResponseInputStream(body)) { input =>
+                  val headers =
+                    httpUrlConnection.getHeaderFields.asScala.toList.map {
+                      case (k, v) =>
+                        Response.Header(k -> v.asScala.toList)
+                    }
+                  responseHandler(status, Response.Headers(headers), input)
+                }
+    } yield result
   }
+
+  private def handleBody[A](body: ResponseInputStream)(f: InputStream => A): Either[HttpError, A] =
+    try {
+      IoUtil.tryWith(body)(f).asRight
+    } catch {
+      case ex: IOException if body.isFailure(ex) =>
+        HttpError.ioError(ex).asLeft
+    }
 
   /** It calls the responseHandler only for the success statuses (2xx).
     * For any other status, it returns HttpError.UnexpectedStatus.

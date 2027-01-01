@@ -16,6 +16,10 @@ import java.net.URI
   * @since 2023-07-01
   */
 trait JdkClient[F[*]] extends Client[F] {
+
+  /** It raises an HttpError in F when the request fails. An exception that the downloadHandler throws for
+    * a different reason is raised in F as it is.
+    */
   def download[A](request: Request)(
     downloadHandler: (URI, Response.Headers, InputStream) => A
   ): F[A]

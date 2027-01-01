@@ -77,8 +77,11 @@ object Connection {
     }
 
   def openConnection(url: URL): Either[HttpError, URLConnection] =
+    catchIoException(url.openConnection())
+
+  private[jdk] def catchIoException[A](a: => A): Either[HttpError, A] =
     try {
-      url.openConnection().asRight
+      a.asRight
     } catch {
       case ex: IOException =>
         HttpError.ioError(ex).asLeft
