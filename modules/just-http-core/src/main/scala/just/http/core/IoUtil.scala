@@ -9,37 +9,35 @@ import java.io.{InputStream, OutputStream}
   */
 object IoUtil {
 
-  @SuppressWarnings(
-    Array(
-      "org.wartremover.warts.Throw",
-      "org.wartremover.warts.Var",
-      "org.wartremover.warts.Equals",
-      "org.wartremover.warts.Null"
-    )
-  )
+  /** Opens the resource once, gives it to `f`, and closes it once.
+    *
+    *   - When opening the resource fails, it throws that error and closes nothing.
+    *   - When both `f` and `close` fail, it throws the error from `f` with the error from `close` as suppressed.
+    */
+  @SuppressWarnings(Array("org.wartremover.warts.Throw"))
   def tryWith[A: CanClose, B](a: => A)(f: A => B): B = {
-    lazy val resource      = a
-    var firstEx: Throwable = null
+    val resource = a
+    val result   =
+      try {
+        f(resource)
+      } catch {
+        case ex: Throwable =>
+          closeAfterFailure(resource, ex)
+          throw ex
+      }
+    CanClose[A].close(resource)
+    result
+  }
+
+  /** `addSuppressed` throws `IllegalArgumentException` for the same instance, so that case is skipped. */
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  private def closeAfterFailure[A: CanClose](resource: A, failure: Throwable): Unit =
     try {
-      f(resource)
+      CanClose[A].close(resource)
     } catch {
       case ex: Throwable =>
-        firstEx = ex
-        throw ex
-    } finally {
-      if (firstEx == null) {
-        CanClose[A].close(resource)
-      } else {
-        try {
-          CanClose[A].close(resource)
-        } catch {
-          case ex2: Throwable =>
-            firstEx.addSuppressed(ex2)
-            throw firstEx
-        }
-      }
+        if (ex ne failure) failure.addSuppressed(ex) else ()
     }
-  }
 
   @SuppressWarnings(Array("org.wartremover.warts.Var", "org.wartremover.warts.While"))
   def transfer(bufferSize: Int, inputStream: InputStream, outputStream: OutputStream): Unit = {
