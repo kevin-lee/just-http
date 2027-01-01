@@ -57,7 +57,7 @@ object HttpError {
       s"URLConnection is not supported. URLConnection: ${urlConnection.toString}"
 
     case UriSyntaxError(uri, uriSyntaxException) =>
-      s"URI sytax error: URI: $uri - ${uriSyntaxException.getMessage}"
+      s"URI syntax error: URI: $uri - ${uriSyntaxException.getMessage}"
 
     case NonAbsoluteUri(uri) =>
       s"URI is not absolute. URI: ${uri.toString}"
