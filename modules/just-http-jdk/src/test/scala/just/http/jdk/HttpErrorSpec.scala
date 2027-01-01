@@ -4,7 +4,7 @@ import hedgehog._
 import hedgehog.runner._
 import just.http.core.{Body, Request, Status}
 
-import java.io.IOException
+import java.io.{EOFException, IOException}
 import java.net.{URI, URISyntaxException}
 
 /** @author Kevin Lee
@@ -23,6 +23,7 @@ object HttpErrorSpec extends Properties {
     example("test UnsupportedRequestBody", testUnsupportedRequestBody),
     property("test UnexpectedStatus", testUnexpectedStatus),
     example("test the message when the cause has no message", testCauseWithoutMessage),
+    example("test the message when the cause has an empty message", testCauseWithEmptyMessage),
     property("test the message should not have the headers, the params and the body", testMessageWithoutSecrets),
   )
 
@@ -165,22 +166,48 @@ object HttpErrorSpec extends Properties {
     }
   )
 
-  def testCauseWithoutMessage: Result = {
-    val ioException = new IOException()
-    val nonFatal    = new RuntimeException()
+  def testCauseWithoutMessage: Result = Result.all(
+    List(
+      new IOException()  -> "java.io.IOException",
+      new EOFException() -> "java.io.EOFException",
+    ).map {
+      case (cause, className) =>
+        assertError(
+          HttpError.ioError(cause),
+          HttpError.IoError(cause),
+          Some(cause),
+          s"IOException: $className"
+        )
+    } ++ List(
+      new RuntimeException()      -> "java.lang.RuntimeException",
+      new IllegalStateException() -> "java.lang.IllegalStateException",
+    ).map {
+      case (cause, className) =>
+        assertError(
+          HttpError.serverError(cause),
+          HttpError.ServerError(cause),
+          Some(cause),
+          s"ServerError: $className"
+        )
+    }
+  )
+
+  def testCauseWithEmptyMessage: Result = {
+    val ioException = new IOException("")
+    val nonFatal    = new RuntimeException("")
     Result.all(
       List(
         assertError(
           HttpError.ioError(ioException),
           HttpError.IoError(ioException),
           Some(ioException),
-          "IOException: null"
+          "IOException: "
         ),
         assertError(
           HttpError.serverError(nonFatal),
           HttpError.ServerError(nonFatal),
           Some(nonFatal),
-          "ServerError: null"
+          "ServerError: "
         ),
       )
     )
