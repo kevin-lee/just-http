@@ -142,7 +142,7 @@ object Http extends CrossVersion {
       val formContentType = Request.Header("Content-Type" -> "application/x-www-form-urlencoded")
       val form            = Connection.buildParams(params)
       val formHeaders     = if (form.isEmpty) formContentType +: headers else headers :+ formContentType
-      Content(uri, formHeaders :+ Request.Header("charset" -> "UTF-8"), Body(form.getBytes(charsets.Utf8))).asRight
+      Content(uri, formHeaders, Body(form.getBytes(charsets.Utf8))).asRight
     }
 
   def head(url: String, params: Params): Either[HttpError, Response] =

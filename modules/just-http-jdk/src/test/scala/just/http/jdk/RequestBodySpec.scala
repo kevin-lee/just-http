@@ -26,6 +26,7 @@ object RequestBodySpec extends Properties {
     property("test that the params are sent as a form when there is no body", testParamsWithoutBody),
     property("test that the Content-Type is sent when there are no params and no body", testContentTypeOnly),
     example("test that the form Content-Type is sent when there is nothing else", testNothing),
+    property("test that a charset header of the caller is sent as it is", testCharsetHeader),
   )
 
   private val formContentType: String = "application/x-www-form-urlencoded"
@@ -216,7 +217,7 @@ object RequestBodySpec extends Properties {
         assertSent("?q=1", headers, params, List.empty)(
           Some("q=1"),
           formContentType,
-          Some("UTF-8"),
+          None,
           toBytes(toForm(params))
         )
       }
@@ -229,11 +230,29 @@ object RequestBodySpec extends Properties {
     } yield assertSent("", List(name -> contentType), List.empty, List.empty)(
       None,
       contentType,
-      Some("UTF-8"),
+      None,
       List.empty
     )
 
   def testNothing: Result =
-    assertSent("", List.empty, List.empty, List.empty)(None, formContentType, Some("UTF-8"), List.empty)
+    assertSent("", List.empty, List.empty, List.empty)(None, formContentType, None, List.empty)
+
+  /** charset is not a standard header, so the client must not add, change or remove it. */
+  def testCharsetHeader: Property =
+    for {
+      name    <- Gen.element1("charset", "Charset", "CHARSET").log("name")
+      charset <- Gen.element1("UTF-8", "UTF-16", "ISO-8859-1").log("charset")
+      params  <- genParams(1).log("params")
+      body    <- genBody.log("body")
+    } yield {
+      val headers = List(name -> charset)
+      Result.all(
+        List(
+          assertSent("", headers, List.empty, List.empty)(None, formContentType, Some(charset), List.empty),
+          assertSent("", headers, params, List.empty)(None, formContentType, Some(charset), toBytes(toForm(params))),
+          assertSent("", headers, List.empty, body)(None, "application/octet-stream", Some(charset), body)
+        )
+      )
+    }
 
 }
