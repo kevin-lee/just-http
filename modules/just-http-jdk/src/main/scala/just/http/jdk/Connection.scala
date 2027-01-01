@@ -45,28 +45,24 @@ object Connection {
       if encodedName.nonEmpty
     } yield s"$encodedName=$encodedValue").mkString("&")
 
-  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  /** It adds the params to the end of the query, before the fragment.
+    * It uses the text of the URI, because the getters without Raw in their names decode the parts of the URI,
+    * and the constructors of URI with more than one parameter encode each % again.
+    */
   def uriWithParams(uri: URI, params: Params): Either[HttpError, URI] = {
-    val query = buildParams(params)
-    try {
-      new URI(
-        uri.getScheme,
-        uri.getAuthority,
-        uri.getPath,
-        query,
-        null
-      ).asRight
-    } catch {
-      case ex: URISyntaxException =>
-        HttpError
-          .uriSyntaxError(
-            s"""schema: ${uri.getScheme}
-             |authority: ${uri.getAuthority}
-             |path: ${uri.getPath}
-             |query: $query""".stripMargin,
-            ex
-          )
-          .asLeft
+    val encodedParams = buildParams(params)
+    if (encodedParams.isEmpty) {
+      uri.asRight
+    } else {
+      val (beforeFragment, fragment) = uri.toString.span(_ =!= '#')
+      val (beforeQuery, query)       = beforeFragment.span(_ =!= '?')
+
+      // The query has its question mark here, and it can have more question marks in it.
+      val newQuery = query match {
+        case "" | "?" => s"?$encodedParams"
+        case _ => s"$query&$encodedParams"
+      }
+      Connection.uri(s"$beforeQuery$newQuery$fragment")
     }
   }
 

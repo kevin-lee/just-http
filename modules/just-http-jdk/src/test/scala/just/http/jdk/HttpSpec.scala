@@ -82,7 +82,7 @@ object HttpSpec extends Properties {
                 .map(_.map(Request.Param(_)))
                 .log("params")
   } yield {
-    val query  = Connection.urlEncodeWithUtf8(params)
+    val query  = params.map(_.value)
     val result = TestUtil.getResponse(Http.get(s"http://$hostname:8000/get", Params(params)))
     result match {
       case Right(res) =>
@@ -135,7 +135,7 @@ object HttpSpec extends Properties {
                  .map(_.map(Request.Param(_)))
                  .log("params")
   } yield {
-    val query  = Connection.urlEncodeWithUtf8(params)
+    val query  = params.map(_.value)
     val result = TestUtil.getResponse(
       Http.getWithHeaders(s"http://$hostname:8000/get", Request.Headers(headers), Params(params))
     )
