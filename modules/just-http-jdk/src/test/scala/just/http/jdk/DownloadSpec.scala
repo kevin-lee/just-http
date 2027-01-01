@@ -3,10 +3,13 @@ package just.http.jdk
 import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
+import just.http.core.Constants.charsets
 import just.http.core.{Body, FileUtil, Request}
 
 import java.io.{ByteArrayInputStream, File}
 import java.net.URI
+import java.nio.charset.Charset
+import java.util.Locale
 
 /** @author Kevin Lee
   * @since 2027-01-01
@@ -27,8 +30,15 @@ object DownloadSpec extends Properties {
     example("test getFilename should handle a long header value", testLongValue),
     property("test getFilename should remove the directories from the header filename", testDirectories),
     example("test getFilename should ignore the header filename without a usable name", testUnusableFilename),
+    property("test getFilename should decode filename* and use it before filename", testExtendedFilename),
+    example("test getFilename should decode the valid formats of filename*", testValidExtendedFormats),
+    example("test getFilename should ignore an invalid filename*", testInvalidExtendedFilename),
+    example("test getFilename should handle a long filename*", testLongExtendedFilename),
+    property("test getFilename should remove the directories from the decoded filename*", testExtendedDirectories),
+    example("test getFilename should ignore filename* without a usable name", testUnusableExtendedFilename),
     property("test download should write all the bytes to the file", testDownload),
     property("test Http.download should save the file in the given directory", testHttpDownload),
+    property("test Http.download should save the file with the name in filename*", testHttpDownloadExtendedFilename),
   )
 
   private def genFilename: Gen[String] = for {
@@ -114,7 +124,7 @@ object DownloadSpec extends Properties {
       "name=\"; filename=wrong.txt\"",
       "name=\"\\\"; filename=wrong.txt\"",
       "my-filename=wrong.txt",
-      "filename*=UTF-8''wrong.txt",
+      "my-filename*=UTF-8''wrong.txt",
     )
     for {
       filename <- genFilename.log("filename")
@@ -141,7 +151,8 @@ object DownloadSpec extends Properties {
     Result.all(
       List(
         "attachment; my-filename=wrong.txt",
-        "attachment; filename*=UTF-8''wrong.txt",
+        "attachment; my-filename*=UTF-8''wrong.txt",
+        "attachment; name=\"filename*=UTF-8''wrong.txt\"",
         "attachment; name=\"filename=wrong.txt\"",
         "attachment; name=\"a; filename=wrong.txt\"",
         "filename",
@@ -201,6 +212,130 @@ object DownloadSpec extends Properties {
       }
     )
 
+  private def percentEncode(value: String, charset: Charset): String =
+    value.getBytes(charset).map(byte => "%%%02x".format(byte)).mkString
+
+  def testExtendedFilename: Property =
+    for {
+      name <- Gen
+                .element1("a", "Z", "0", " ", "+", "%", "'", "\"", ";", "=", "*", "é", "€", "한", "글", "\ud83d\ude00")
+                .list(Range.linear(0, 10))
+                .map(_.mkString)
+                .log("name")
+      filename  = s"a$name.txt"
+      lowerCase = percentEncode(filename, charsets.Utf8)
+      encoded       <- Gen.element1(lowerCase, lowerCase.toUpperCase(Locale.ENGLISH)).log("encoded")
+      parameterName <- Gen.element1("filename*", "FILENAME*", "Filename*").log("parameterName")
+      charset       <- Gen.element1("UTF-8", "utf-8").log("charset")
+      language      <- Gen.element1("", "en", "ko-KR").log("language")
+      extended = s"$parameterName=$charset'$language'$encoded"
+      parameters <- Gen
+                      .element1(
+                        List(extended),
+                        List("filename=wrong.txt", extended),
+                        List(extended, "filename=\"wrong.txt\""),
+                        List("size=1", extended, "name=field"),
+                      )
+                      .log("parameters")
+    } yield filenameFromHeader(("attachment" :: parameters).mkString("; ")) ==== filename
+
+  def testValidExtendedFormats: Result =
+    Result.all(
+      List(
+        "attachment; filename*=UTF-8''%e2%82%ac.txt"                         -> "€.txt",
+        "attachment; filename=\"euro.txt\"; filename*=UTF-8''%e2%82%ac.txt"  -> "€.txt",
+        "filename*=UTF-8''a.txt"                                             -> "a.txt",
+        "attachment;filename* = UTF-8''a.txt ;size=1"                        -> "a.txt",
+        "attachment; filename*=UTF-8''a+b.txt"                               -> "a+b.txt",
+        "attachment; filename*=UTF-8''100%25%20a.txt"                        -> "100% a.txt",
+        "attachment; filename*=UTF-8''%2541.txt"                             -> "%41.txt",
+        "attachment; filename*=ISO-8859-1''%e9.txt"                          -> "é.txt",
+        "attachment; filename*=iso-8859-1'en'%A3.txt"                        -> "£.txt",
+        // These values are not valid, but the name is clear.
+        "attachment; filename*=\"UTF-8''%e2%82%ac.txt\"; filename=wrong.txt" -> "€.txt",
+        "attachment; filename*=UTF-8''my file (1).txt; filename=wrong.txt"   -> "my file (1).txt",
+        "attachment; filename*=UTF-8''it's.txt; filename=wrong.txt"          -> "it's.txt",
+      ).map {
+        case (value, expected) =>
+          (filenameFromHeader(value) ==== expected).log(s"value: $value")
+      }
+    )
+
+  def testInvalidExtendedFilename: Result =
+    Result.all(
+      List(
+        "",
+        "wrong.txt",
+        "UTF-8'wrong.txt",
+        "''wrong.txt",
+        "UTF-16''wrong.txt",
+        "unknown''wrong.txt",
+        "UTF-8''wrong%",
+        "UTF-8''wrong%4",
+        "UTF-8''wrong%4g.txt",
+        "UTF-8''wrong%g4.txt",
+        "UTF-8''wrong%+4.txt",
+        "UTF-8''wrong%\uff14\uff11.txt",
+        "UTF-8''wrong€.txt",
+        // The last byte of this character is the ASCII character B.
+        "UTF-8''wrongł.txt",
+        "UTF-8''wrong%e2%82.txt",
+        "UTF-8''wrong%e9.txt",
+        "UTF-8''wrong%c0%af.txt",
+        "UTF-8''wrong%ed%a0%80.txt",
+        "UTF-8''wrong%00.txt",
+        "UTF-8''wrong%0d%0a.txt",
+        "UTF-8''wrong%7f.txt",
+        "ISO-8859-1''wrong%80.txt",
+      ).map(assertIgnoredExtendedFilename)
+    )
+
+  /** It checks that the filename comes from the next source: filename, the next header value or the path. */
+  private def assertIgnoredExtendedFilename(value: String): Result =
+    Result
+      .all(
+        List(
+          filenameFromHeader(s"attachment; filename*=$value; filename=a.txt") ==== "a.txt",
+          filenameFromHeader(s"attachment; filename=a.txt; filename*=$value") ==== "a.txt",
+          filenameFromHeader(s"attachment; filename*=$value", "filename=next.txt") ==== "next.txt",
+          filenameFromHeader(s"attachment; filename*=$value") ==== "from-path.txt",
+        )
+      )
+      .log(s"value: $value")
+
+  def testLongExtendedFilename: Result = {
+    val name = "€" * 40000
+    // ==== is not used here because it takes too much memory to show the difference of the long names.
+    Result
+      .assert(filenameFromHeader(s"attachment; filename*=UTF-8''${percentEncode(name, charsets.Utf8)}") === name)
+      .log("The long name is not the expected one.")
+  }
+
+  def testExtendedDirectories: Property =
+    for {
+      filename    <- genFilename.log("filename")
+      directories <- Gen
+                       .element1(
+                         "..%2F",
+                         "..%2f..%2f",
+                         "%2Fetc%2F",
+                         "%2e%2e%2f",
+                         "../",
+                         "..%5C",
+                         "C:%5c",
+                         "%E2%82%AC%2F",
+                         "a%2F..%5C",
+                       )
+                       .log("directories")
+    } yield filenameFromHeader(s"attachment; filename*=UTF-8''$directories$filename") ==== filename
+
+  def testUnusableExtendedFilename: Result =
+    Result.all(
+      List("", ".", "..", "%2e%2E", "%20", "%2F", "..%2F", "..%2F..", "a%2F", "..%5C..").map { encoded =>
+        assertIgnoredExtendedFilename(s"UTF-8''$encoded")
+      }
+    )
+
   def testDownload: Property =
     for {
       bytes      <- Gen.bytes(Range.linear(0, 300)).log("bytes")
@@ -227,16 +362,29 @@ object DownloadSpec extends Properties {
       filename    <- genFilename.log("filename")
       directories <- Gen.element1("", "../", "sub/../../").log("directories")
       content     <- Gen.string(Gen.alphaNum, Range.linear(1, 50)).log("content")
-    } yield FileUtil.runWithCleanUp("just-http-download-") { tmpDir =>
+    } yield assertHttpDownload(s"""attachment; size=1; filename="$directories$filename"""", filename, content)
+
+  /** The name has only ASCII characters, because the file system can have an encoding without the other ones. */
+  def testHttpDownloadExtendedFilename: Property =
+    for {
+      filename    <- genFilename.log("filename")
+      directories <- Gen.element1("", "../", "sub/../../").log("directories")
+      content     <- Gen.string(Gen.alphaNum, Range.linear(1, 50)).log("content")
+    } yield assertHttpDownload(
+      s"attachment; filename=wrong.txt; filename*=UTF-8''${percentEncode(s"$directories$filename", charsets.Utf8)}",
+      filename,
+      content
+    )
+
+  private def assertHttpDownload(contentDisposition: String, filename: String, content: String): Result =
+    FileUtil.runWithCleanUp("just-http-download-") { tmpDir =>
       val dir = new File(tmpDir, "downloads")
       dir.mkdir()
 
       val bytes = content.getBytes("UTF-8")
 
       val actual = TestServer.withServer { exchange =>
-        exchange
-          .getResponseHeaders
-          .add("Content-Disposition", s"""attachment; size=1; filename="$directories$filename"""")
+        exchange.getResponseHeaders.add("Content-Disposition", contentDisposition)
         exchange.sendResponseHeaders(200, bytes.length.toLong)
         exchange.getResponseBody.write(bytes)
       } { serverUri =>
