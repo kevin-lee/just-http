@@ -20,6 +20,7 @@ object HttpErrorSpec extends Properties {
     property("test IoError", testIoError),
     property("test ServerError", testServerError),
     example("test UnsupportedMethod", testUnsupportedMethod),
+    example("test UnsupportedRequestBody", testUnsupportedRequestBody),
     property("test UnexpectedStatus", testUnexpectedStatus),
     example("test the message when the cause has no message", testCauseWithoutMessage),
     property("test the message should not have the headers, the params and the body", testMessageWithoutSecrets),
@@ -142,6 +143,28 @@ object HttpErrorSpec extends Properties {
     }
   )
 
+  def testUnsupportedRequestBody: Result = Result.all(
+    List(
+      Request.Method.get  -> "GET",
+      Request.Method.head -> "HEAD",
+    ).map {
+      case (method, name) =>
+        val request = Request(
+          URI.create("http://localhost:8000/get"),
+          method,
+          Request.Headers.empty,
+          Request.Params.empty,
+          Body(Array[Byte](1, 2, 3))
+        )
+        assertError(
+          HttpError.unsupportedRequestBody(request),
+          HttpError.UnsupportedRequestBody(request),
+          None,
+          s"$name request cannot have a body. URI: http://localhost:8000/get"
+        )
+    }
+  )
+
   def testCauseWithoutMessage: Result = {
     val ioException = new IOException()
     val nonFatal    = new RuntimeException()
@@ -179,6 +202,8 @@ object HttpErrorSpec extends Properties {
       List(
         HttpError.unsupportedMethod(request).getMessage ====
           "PUT method is unsupported for this request: http://localhost:8000/get",
+        HttpError.unsupportedRequestBody(request.copy(method = Request.Method.get)).getMessage ====
+          "GET request cannot have a body. URI: http://localhost:8000/get",
         HttpError.unexpectedStatus(Status(404), headers, body).getMessage ==== "Unexpected status: 404",
       )
     )
