@@ -107,22 +107,12 @@ object HttpErrorSpec extends Properties {
   } yield {
     val headers = Response.Headers(List(Response.Header("X-Test" -> List("a"))))
     val bytes   = Array[Byte](1, 2, 3)
-    val actual  = HttpError.unexpectedStatus(Status(status), headers, Body(bytes))
-    actual match {
-      // Two Body values with the same bytes are not equal, so the parts are compared.
-      case HttpError.UnexpectedStatus(actualStatus, actualHeaders, actualBody) =>
-        Result.all(
-          List(
-            actualStatus ==== Status(status),
-            actualHeaders ==== headers,
-            actualBody.bytes.toList ==== bytes.toList,
-            Option(actual.getCause) ==== None,
-            HttpError.render(actual) ==== s"Unexpected status: ${status.toString}",
-          )
-        )
-      case error =>
-        Result.failure.log(s"UnexpectedStatus was expected but got: ${HttpError.render(error)}")
-    }
+    assertError(
+      HttpError.unexpectedStatus(Status(status), headers, Body(bytes)),
+      HttpError.UnexpectedStatus(Status(status), headers, Body(bytes.clone())),
+      None,
+      s"Unexpected status: ${status.toString}"
+    )
   }
 
   def testUnsupportedMethod: Result = Result.all(
