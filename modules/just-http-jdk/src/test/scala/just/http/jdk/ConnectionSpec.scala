@@ -103,6 +103,23 @@ object ConnectionSpec extends Properties {
     ).map(uri => Connection.uri(uri) ==== Right(URI.create(uri)))
   )
 
+  /** It compares the cause with the exception that Java throws for the same URI. getInput is not always the whole URI,
+    * because Java 25 removes the spaces at the start and the end, and replaces repeated spaces with one space.
+    */
+  private def assertUriSyntaxException(actual: URISyntaxException, uri: String): Result =
+    Either.catchOnly[URISyntaxException](new URI(uri)) match {
+      case Left(expected) =>
+        Result.all(
+          List(
+            actual.getInput ==== expected.getInput,
+            actual.getReason ==== expected.getReason,
+            actual.getIndex ==== expected.getIndex,
+          )
+        )
+      case Right(validUri) =>
+        Result.failure.log(s"URISyntaxException was expected but got: ${validUri.toString}")
+    }
+
   def testUriInvalid: Property = for {
     before  <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("before")
     illegal <- Gen.elementUnsafe(" \"<>\\^`{|}".toList).log("illegal")
@@ -115,7 +132,7 @@ object ConnectionSpec extends Properties {
         Result.all(
           List(
             invalidUri ==== uri,
-            cause.getInput ==== uri,
+            assertUriSyntaxException(cause, uri),
             cause.getIndex ==== validPart.length,
           )
         )
@@ -123,7 +140,6 @@ object ConnectionSpec extends Properties {
     }
   }
 
-  // The message and the index of the cause depend on the Java version, so this test does not check them.
   def testUriInvalidForms: Result = Result.all(
     List(
       "http://a b",
@@ -133,10 +149,14 @@ object ConnectionSpec extends Properties {
       "1http://localhost",
       "http://localhost/%z",
       "http://[::1",
+      "http://localhost/ ",
+      " http://localhost/",
+      "http://localhost/a  b",
+      " ",
     ).map { uri =>
       Connection.uri(uri) match {
         case Left(HttpError.UriSyntaxError(invalidUri, cause)) =>
-          Result.all(List(invalidUri ==== uri, cause.getInput ==== uri))
+          Result.all(List(invalidUri ==== uri, assertUriSyntaxException(cause, uri)))
         case actual => unexpected(actual, "Left(UriSyntaxError)")
       }
     }
