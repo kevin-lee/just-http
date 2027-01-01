@@ -8,8 +8,9 @@ import hedgehog.runner._
 import just.http.core.Constants.charsets
 import just.http.core.{Body, FileUtil, Request, Status}
 
-import java.io.{ByteArrayInputStream, InputStream}
+import java.io.{ByteArrayInputStream, IOException, InputStream, SequenceInputStream}
 import java.net.{HttpURLConnection, URI}
+import java.nio.file.Files
 
 /** These tests compare the Content-Length of a response with the number of bytes in its body.
   *
@@ -37,6 +38,17 @@ object ContentLengthSpec extends Properties {
     property("test fromConnection should find the cut body after skip", testSkip),
     property("test fromConnection should find the cut body after mark and reset", testMarkAndReset),
     example("test fromConnection should not fail when the handler reads 0 bytes", testReadNothing),
+    property("test Http.request should return only Content-Length bytes of a longer body", testRequestTooLong),
+    property("test Http.download should give only Content-Length bytes of a longer body", testDownloadTooLong),
+    property("test Http.download should limit the body of an error status to Content-Length", testDownloadTooLongError),
+    example("test Download.download should save only Content-Length bytes of a longer body", testDownloadTooLongFile),
+    example("test JdkClient should return only Content-Length bytes of a longer body", testJdkClientTooLong),
+    property("test fromConnection should stop at Content-Length for each way to read the body", testEachReadTooLong),
+    property("test fromConnection should not skip more than Content-Length", testSkipTooLong),
+    property("test fromConnection should stop at Content-Length after mark and reset", testMarkAndResetTooLong),
+    property("test fromConnection should not have more bytes available than Content-Length", testAvailableTooLong),
+    example("test fromConnection should not read from the connection after Content-Length bytes", testNoReadAfterEnd),
+    example("test fromConnection should read 0 bytes at the end of the body", testReadNothingAtEnd),
   )
 
   private val prematureEof: String = "Premature EOF"
@@ -337,6 +349,181 @@ object ContentLengthSpec extends Properties {
         input.read(new Array[Byte](0))
       ),
       0
+    )
+
+  private def genExtra: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 100))
+
+  /** The Content-Length is the length of the body, and the server sends the extra characters after it. */
+  private def tooLongResponse(status: Int, headers: List[String], body: String, extra: String): String =
+    rawResponse(status, contentLength(body.length) :: headers, s"$body$extra")
+
+  def testRequestTooLong: Property =
+    for {
+      status  <- genStatus.log("status")
+      method  <- genMethodWithBody.log("method")
+      headers <- genConnectionHeader.log("headers")
+      body    <- genBody.log("body")
+      extra   <- genExtra.log("extra")
+    } yield TestServer.withRawServer(tooLongResponse(status, headers, body, extra)) { uri =>
+      assertResponse(Http.request(requestTo(uri, method)), status, body)
+    }
+
+  def testDownloadTooLong: Property =
+    for {
+      method  <- genDownloadMethod.log("method")
+      headers <- genConnectionHeader.log("headers")
+      body    <- genBody.log("body")
+      extra   <- genExtra.log("extra")
+    } yield TestServer.withRawServer(tooLongResponse(200, headers, body, extra)) { uri =>
+      assertRight(Http.download(requestTo(uri, method))((_, _, input) => readBody(input)), body)
+    }
+
+  def testDownloadTooLongError: Property =
+    for {
+      status <- genErrorStatus.log("status")
+      method <- genDownloadMethod.log("method")
+      body   <- genBody.log("body")
+      extra  <- genExtra.log("extra")
+    } yield TestServer.withRawServer(tooLongResponse(status, List.empty, body, extra)) { uri =>
+      Http.download(requestTo(uri, method))((_, _, _) => "downloaded") match {
+        case Left(HttpError.UnexpectedStatus(actualStatus, _, actualBody)) =>
+          (actualStatus, bodyToString(actualBody)) ==== ((Status(status), body))
+        case Left(error) =>
+          Result.failure.log(s"UnexpectedStatus was expected but got: ${HttpError.render(error)}")
+        case Right(value) =>
+          Result.failure.log(s"UnexpectedStatus was expected but got: $value")
+      }
+    }
+
+  def testDownloadTooLongFile: Result =
+    FileUtil.runWithCleanUp("just-http-content-length-") { dir =>
+      TestServer.withRawServer(tooLongResponse(200, List.empty, "ab", "c")) { uri =>
+        assertRight(
+          Http
+            .download(requestTo(uri, Request.Method.get)) { (uri, headers, input) =>
+              Download.download(Download.FileDownload(dir, "test.txt".some), uri, headers, 32)(input)
+            }
+            .map(file => new String(Files.readAllBytes(file.toPath), charsets.Utf8)),
+          "ab"
+        )
+      }
+    }
+
+  def testJdkClientTooLong: Result =
+    TestServer.withRawServer(tooLongResponse(200, List.empty, "ab", "c")) { uri =>
+      val request = requestTo(uri, Request.Method.get)
+      Result.all(
+        List(
+          assertRight(runIo(JdkClient[IO].run(request)).map(response => bodyToString(response.body)), "ab"),
+          assertRight(runIo(JdkClient[IO].download(request)((_, _, input) => readBody(input))), "ab"),
+        )
+      )
+    }
+
+  /** The handler gets a body with the given Content-Length and an InputStream that has the extra characters too. */
+  private def handleTooLong[A](body: String, extra: String)(handler: InputStream => A): Either[HttpError, A] =
+    Response.fromConnection(connectionWith(200, body.length, inputOf(s"$body$extra"), none))((_, _, input) =>
+      handler(input)
+    )
+
+  private def readEachByte(input: InputStream): String =
+    Iterator.continually(input.read()).takeWhile(_ >= 0).map(_.toChar).mkString
+
+  /** It fills the array with '-' before each read, so it also finds bytes that read writes after the ones it counts. */
+  private def readWithArray(size: Int)(input: InputStream): String = {
+    val bytes = new Array[Byte](size)
+    Iterator
+      .continually {
+        java.util.Arrays.fill(bytes, '-'.toByte)
+        input.read(bytes, 0, size)
+      }
+      .takeWhile(_ >= 0)
+      .map { count =>
+        val (read, rest) = new String(bytes, charsets.Utf8).splitAt(count)
+        s"$read${rest.filterNot(_ === '-')}"
+      }
+      .mkString
+  }
+
+  def testEachReadTooLong: Property =
+    for {
+      body  <- genBody.log("body")
+      extra <- genExtra.log("extra")
+      size  <- Gen.int(Range.linear(1, 250)).log("size")
+    } yield Result.all(
+      List[InputStream => String](readEachByte, readWithArray(size), readBody)
+        .map(read => assertRight(handleTooLong(body, extra)(read), body))
+    )
+
+  def testSkipTooLong: Property =
+    for {
+      body    <- genBody.log("body")
+      extra   <- genExtra.log("extra")
+      skipped <- Gen.int(Range.linear(0, 250)).log("skipped")
+    } yield assertRight(
+      handleTooLong(body, extra) { input =>
+        val count = input.skip(skipped.toLong)
+        (count, readEachByte(input))
+      },
+      (math.min(skipped, body.length).toLong, body.drop(skipped))
+    )
+
+  def testMarkAndResetTooLong: Property =
+    for {
+      body   <- genBody.log("body")
+      extra  <- genExtra.log("extra")
+      before <- Gen.int(Range.linear(0, 50)).log("before")
+    } yield assertRight(
+      handleTooLong(body, extra) { input =>
+        input.skip(before.toLong)
+        input.mark(body.length)
+        val first = readEachByte(input)
+        input.reset()
+        (first, readEachByte(input))
+      },
+      (body.drop(before), body.drop(before))
+    )
+
+  def testAvailableTooLong: Property =
+    for {
+      body  <- genBody.log("body")
+      extra <- genExtra.log("extra")
+      read  <- Gen.int(Range.linear(0, 110)).log("read")
+    } yield assertRight(
+      handleTooLong(body, extra) { input =>
+        input.skip(read.toLong)
+        input.available()
+      },
+      body.drop(read).length
+    )
+
+  /** A read after the last byte can wait until the server closes the connection, or fail. */
+  def testNoReadAfterEnd: Result = {
+    @SuppressWarnings(Array("org.wartremover.warts.Throw"))
+    def failAfter(body: String): InputStream =
+      new SequenceInputStream(
+        inputOf(body),
+        new InputStream {
+          override def read(): Int = throw new IOException("read after the end")
+        }
+      )
+    Result.all(
+      List[InputStream => String](readEachByte, readWithArray(8), readBody).map { read =>
+        assertRight(
+          Response.fromConnection(connectionWith(200, 2, failAfter("ab"), none))((_, _, input) => read(input)),
+          "ab"
+        )
+      }
+    )
+  }
+
+  def testReadNothingAtEnd: Result =
+    assertRight(
+      handleTooLong("ab", "c") { input =>
+        input.skip(2L)
+        (input.read(new Array[Byte](0)), input.read(new Array[Byte](1)))
+      },
+      (0, -1)
     )
 
 }
