@@ -26,20 +26,16 @@ jobs:
 
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
 #    - name: Build the Docker compose
-#      run: docker-compose -f .docker/docker-compose.yml build
+#      run: docker compose -f .docker/docker-compose.yml build
 
-    - name: Install docker-compose
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y docker-compose
     - name: Run the Docker compose
       run: |
-        docker-compose -f .docker/docker-compose.yml up -d web
+        docker compose -f .docker/docker-compose.yml up -d web
     - name: Build for Scala ${{ matrix.scala.version }}
       env:
         SBT_OPTS: ${{ env.GH_JVM_OPTS }}
       run: |
-        docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e SBT_OPTS=${SBT_OPTS} -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh ${{ matrix.scala.version }}
+        docker compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e SBT_OPTS="${SBT_OPTS}" -e TEST_HOSTNAME=web app-test /app/.github/workflows/docker-sbt-build-simple.sh ${{ matrix.scala.version }}
 
   build_scala2_13:
     runs-on: ubuntu-latest
@@ -57,18 +53,13 @@ jobs:
         cache: sbt
     - uses: sbt/setup-sbt@v1
 
-    - name: Install docker-compose
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y docker-compose
-
 # Uncomment these two lines for local Docker build instead of using the image from Docker Hub
 #    - name: Build the Docker compose
-#      run: docker-compose -f .docker/docker-compose.yml build
+#      run: docker compose -f .docker/docker-compose.yml build
     - name: Run the Docker compose
-      run: docker-compose -f .docker/docker-compose.yml up -d web
+      run: docker compose -f .docker/docker-compose.yml up -d web
     - name: Build for Scala ${{ matrix.scala.version }}
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         SBT_OPTS: ${{ env.GH_JVM_OPTS }}
-      run: docker-compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e SBT_OPTS=${SBT_OPTS} -e TEST_HOSTNAME=web -e CODECOV_TOKEN=${CODECOV_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh ${{ matrix.scala.version }}
+      run: docker compose -f .docker/docker-compose.yml run -e GITHUB_REF=${GITHUB_REF} -e SBT_OPTS="${SBT_OPTS}" -e TEST_HOSTNAME=web -e CODECOV_TOKEN=${CODECOV_TOKEN} app-test /app/.github/workflows/docker-sbt-build.sh ${{ matrix.scala.version }}
