@@ -7,7 +7,7 @@ import just.http.CrossVersion.JavaConverters._
 import just.http.core.Gens.ListRange
 import just.http.core.{Gens, Request}
 
-import java.net.{HttpURLConnection, URI, URLDecoder}
+import java.net.{HttpURLConnection, URI, URISyntaxException, URLDecoder}
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
@@ -35,6 +35,11 @@ object ConnectionSpec extends Properties {
     property("test toUrl with an absolute URI", testToUrl),
     property("test toUrl with a relative URI", testToUrlRelative),
     example("test toUrl should percent-encode the non-ASCII characters after the authority", testToUrlNonAscii),
+    example("test toUrl should convert a non-ASCII host to Punycode", testToUrlNonAsciiHost),
+    example("test toUrl should not change an ASCII host", testToUrlAsciiHost),
+    example("test toUrl with each form of an invalid non-ASCII host", testToUrlInvalidHostForms),
+    property("test toUrl should never move a part of the host to another part of the URL", testToUrlAnyHost)
+      .withTests(1000),
     example("test toUrl should not change the URI in the error", testToUrlNonAsciiErrors),
     property("test toUrl should encode any Unicode character so that it decodes to itself", testToUrlUnicode),
     example("test toUrl with an unknown protocol", testToUrlUnknownProtocol),
@@ -249,9 +254,8 @@ object ConnectionSpec extends Properties {
       "http://localhost/e\u0301"                    -> "http://localhost/e%CC%81",
       // URI accepts half of a surrogate pair, which UTF-8 cannot encode, so it is sent as an encoded question mark.
       s"http://localhost/${0xd800.toChar.toString}" -> "http://localhost/%3F",
-      // A host cannot be percent-encoded.
+      // The user info is not sent as it is, so it does not change.
       "http://한글@[::1]:8000/한"                      -> "http://한글@[::1]:8000/%ED%95%9C",
-      "http://한글:8000/한"                            -> "http://한글:8000/%ED%95%9C",
       "http://a_b/../한/./b//c?/../?"                -> "http://a_b/../%ED%95%9C/./b//c?/../?",
       "file:/한"                                     -> "file:/%ED%95%9C",
     ).map {
@@ -259,6 +263,94 @@ object ConnectionSpec extends Properties {
         Connection.toUrl(URI.create(uri)).map(_.toExternalForm) ==== Right(expected)
     }
   )
+
+  private def assertUrl(uri: String, expected: String): Result =
+    (Connection.toUrl(URI.create(uri)).map(_.toExternalForm) ==== Right(expected)).log(uri)
+
+  def testToUrlNonAsciiHost: Result = Result.all(
+    List(
+      "http://한글.example/"                 -> "http://xn--bj0bj06e.example/",
+      "https://한글.example"                 -> "https://xn--bj0bj06e.example",
+      "HTTP://WWW.한글.example./"            -> "http://WWW.xn--bj0bj06e.example./",
+      "http://한글:8000/한?글#é"               -> "http://xn--bj0bj06e:8000/%ED%95%9C?%EA%B8%80#%C3%A9",
+      "http://user:p%40@한글.example:80/a@한" -> "http://user:p%40@xn--bj0bj06e.example:80/a@%ED%95%9C",
+      "http://é@한글.example?a@b"            -> "http://é@xn--bj0bj06e.example?a@b",
+      "http://a_b.한글/"                     -> "http://a_b.xn--bj0bj06e/",
+      // The ideographic full stop is a dot too.
+      "http://한글\u3002example/"            -> "http://xn--bj0bj06e.example/",
+      // The composed, the decomposed and the upper case forms are the same host.
+      "http://\u00e9.example/"             -> "http://xn--9ca.example/",
+      "http://e\u0301.example/"            -> "http://xn--9ca.example/",
+      "http://\u00c9.example/"             -> "http://xn--9ca.example/",
+      // IDN does not know this character without ALLOW_UNASSIGNED, because it is newer than Unicode 3.2.
+      "http://\ud83d\ude00.example/"       -> "http://xn--e28h.example/",
+    ).map { case (uri, expected) => assertUrl(uri, expected) }
+  )
+
+  // IDN.toASCII does not accept an empty label or a label with more than 63 characters.
+  def testToUrlAsciiHost: Result = Result.all(
+    List(
+      "http://Example.COM:80/",
+      "http://xn--bj0bj06e.example/",
+      "http://a_b.example/",
+      "http://a..b/",
+      s"http://${"a" * 64}.example/",
+      "http://user@[::1]:8000/",
+      "http://a%20b/",
+    ).map(uri => assertUrl(uri, uri))
+  )
+
+  def testToUrlInvalidHostForms: Result = Result.all(
+    List(
+      // IDN.toASCII converts these characters to / @ : ? # % and a/c, which would make a different URL.
+      "http://a\uff0fb.example/",
+      "http://a\uff20b.example/",
+      "http://a\uff1a80/",
+      "http://a\uff1fb/",
+      "http://a\uff03b/",
+      "http://\uff0541.example/",
+      "http://\u2100.example/",
+      "http://한%41/",
+      // IDN.toASCII does not accept these.
+      "http://한..example/",
+      "http://\u00ad/",
+      s"http://${"한" * 64}.example/",
+      s"http://${0xd800.toChar.toString}.example/",
+    ).map { uri =>
+      (Connection.toUrl(URI.create(uri)) ==== Left(HttpError.MalformedUrl(URI.create(uri), "Invalid host"))).log(uri)
+    }
+  )
+
+  def testToUrlAnyHost: Property =
+    for {
+      host <-
+        Gen
+          .string(
+            Gen.frequency1(
+              3 -> Gen.elementUnsafe("aB1.-_한é\u00df\u3002\u200b\uff0f\uff20\uff1a\uff1f\uff03\uff05\u2100".toList),
+              1 -> Gen.unicode
+            ),
+            Range.linear(1, 10)
+          )
+          .log("host")
+    } yield {
+      // URI does not accept each host from the generator, and that is not what this tests.
+      Either.catchOnly[URISyntaxException](new URI(s"http://${host}한:80/path")).toOption.map(Connection.toUrl) match {
+        case None | Some(Left(HttpError.MalformedUrl(_, "Invalid host"))) =>
+          Result.success
+        case Some(Right(url)) =>
+          Result.all(
+            List(
+              url.toExternalForm ==== s"http://${url.getHost}:80/path",
+              Result
+                .assert(url.getHost.matches("[A-Za-z0-9._-]*xn--[A-Za-z0-9._-]+"))
+                .log(url.getHost),
+            )
+          )
+        case Some(actual @ Left(_)) =>
+          unexpected(actual, "Right(URL) or Left(MalformedUrl)")
+      }
+    }
 
   def testToUrlNonAsciiErrors: Result = {
     val relativeUri = URI.create("/한글?é=값")
@@ -348,7 +440,6 @@ object ConnectionSpec extends Properties {
       "http://127.0.0.1:8000/",
       "http://[::1]:8000/",
       "http://a_b:8000/",
-      "http://한글:8000/",
     ).map(uri => withHttpConnection(uri)(_.getURL.toExternalForm ==== uri))
   )
 

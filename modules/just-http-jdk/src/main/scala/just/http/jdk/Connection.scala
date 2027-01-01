@@ -82,19 +82,59 @@ object Connection {
     s"$schemeAndAuthority$encoded"
   }
 
-  /** The path and the query of the URL have only ASCII characters, because HttpURLConnection sends them as they are
-    * in the default encoding of Java. An error has the given URI.
+  /** The text before the host, which has the user info, and then the host. The host is empty for an IPv6 address. */
+  private val beforeHostAndHost: Regex = "^((?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^/?#]*@)?)([^/?#:\\[]*)".r
+
+  private val invalidHostChar: Regex = "[^A-Za-z0-9._-]".r
+
+  /** IDN converts some characters to ASCII ones that are not valid in a host. For example, a fullwidth slash becomes
+    * a slash, so the request would go to a different host. IDN has an option to check this, but it also refuses
+    * an underscore.
+    *
+    * ALLOW_UNASSIGNED is for the characters that are newer than Unicode 3.2, for example an emoji. RFC 3490 uses it
+    * for a name lookup.
+    */
+  private def toAsciiHost(host: String): Option[String] =
+    Either
+      .catchOnly[IllegalArgumentException](IDN.toASCII(host, IDN.ALLOW_UNASSIGNED))
+      .toOption
+      .filter(invalidHostChar.findFirstIn(_).isEmpty)
+
+  /** It converts a host with non-ASCII characters to Punycode, because a name lookup does not do it, and changes
+    * nothing else. It uses the text of the URI, because URI.getHost is null for such a host.
+    *
+    * It is None when the host has no valid form in Punycode.
+    */
+  private def withAsciiHost(uri: String): Option[String] =
+    beforeHostAndHost
+      .findFirstMatchIn(uri)
+      .filter(found => nonAscii.findFirstIn(found.group(2)).nonEmpty)
+      .fold(uri.some) { found =>
+        toAsciiHost(found.group(2)).map(asciiHost => s"${found.group(1)}$asciiHost${uri.drop(found.end)}")
+      }
+
+  /** The host, the path and the query of the URL have only ASCII characters. A name lookup needs the host in Punycode,
+    * and HttpURLConnection sends the path and the query as they are in the default encoding of Java.
+    *
+    * It returns HttpError.MalformedUrl for a non-ASCII host that has no valid form in Punycode. An error has
+    * the given URI.
     */
   def toUrl(uri: URI): Either[HttpError, URL] =
-    Connection.uri(percentEncodeNonAscii(uri.toString, "UTF-8")).flatMap { encodedUri =>
-      try {
-        encodedUri.toURL.asRight
-      } catch {
-        case _: IllegalArgumentException =>
-          HttpError.nonAbsoluteUri(uri).asLeft
-        case ex: MalformedURLException =>
-          HttpError.malformedUrl(uri, ex.getMessage).asLeft
-      }
+    for {
+      uriWithAsciiHost <- withAsciiHost(uri.toString).toRight(HttpError.malformedUrl(uri, "Invalid host"))
+      encodedUri       <- Connection.uri(percentEncodeNonAscii(uriWithAsciiHost, "UTF-8"))
+      url              <- encodedUriToUrl(uri, encodedUri)
+    } yield url
+
+  /** The uri is the given URI, for the errors. */
+  private def encodedUriToUrl(uri: URI, encodedUri: URI): Either[HttpError, URL] =
+    try {
+      encodedUri.toURL.asRight
+    } catch {
+      case _: IllegalArgumentException =>
+        HttpError.nonAbsoluteUri(uri).asLeft
+      case ex: MalformedURLException =>
+        HttpError.malformedUrl(uri, ex.getMessage).asLeft
     }
 
   def openConnection(url: URL): Either[HttpError, URLConnection] =
