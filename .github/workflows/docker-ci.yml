@@ -15,6 +15,7 @@ jobs:
         scala:
           - { version: "2.12.20", java-version: "11", java-distribution: "temurin" }
           - { version: "2.13.18", java-version: "11", java-distribution: "temurin" }
+          - { version: "3.9.0",   java-version: "17", java-distribution: "temurin" }
 
     steps:
     - uses: actions/checkout@v7

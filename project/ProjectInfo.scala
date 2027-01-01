@@ -36,7 +36,6 @@ object ProjectInfo {
 
     val ProjectScalaVersion = "3.9.0"
 
-    // Add Scala 3 when the code compiles with it.
     val CrossScalaVersions: Seq[String] = Seq(ProjectScalaVersion, "2.13.18", "2.12.20")
 
     val HedgehogVersion = "0.16.0"
