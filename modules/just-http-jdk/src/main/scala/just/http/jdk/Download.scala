@@ -31,6 +31,7 @@ object Download {
 
   /** It uses the given filename, the filename in the Content-Disposition header or the last part of the path
     * in this order. The filename from the header has no directories, but the given filename is used as it is.
+    * The filename* parameter in the header has priority over the filename parameter.
     */
   def getFilename(
     filename: Option[String],
