@@ -7,7 +7,7 @@ import just.http.CanClose
 
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import java.util.concurrent.atomic.AtomicInteger
-import scala.util.Try
+import scala.util.{Failure, Success, Try}
 
 /** @author Kevin Lee
   * @since 2027-01-01
@@ -19,6 +19,22 @@ object IoUtilSpec extends Properties {
     example("test tryWith should close the resource and rethrow when the function fails", testTryWithFunctionFails),
     example("test tryWith should throw the error from close when only close fails", testTryWithCloseFails),
     example("test tryWith should add the error from close as suppressed when both fail", testTryWithBothFail),
+    example(
+      "test tryWith should close the resource and rethrow when the function fails with a fatal error",
+      testTryWithFunctionFailsWithFatalError
+    ),
+    example(
+      "test tryWith should throw the original error when the function and close throw the same instance",
+      testTryWithBothFailWithSameError
+    ),
+    example(
+      "test tryWith should open the resource once and throw the original error when opening fails",
+      testTryWithOpenFails
+    ),
+    example(
+      "test tryWith should not open the resource again to close it when opening fails",
+      testTryWithOpenFailsOnlyFirstTime
+    ),
     property("test tryWith should use the given CanClose", testTryWithCustomCanClose),
     property("test transfer should copy all the bytes with any buffer size", testTransfer),
   )
@@ -92,6 +108,79 @@ object IoUtilSpec extends Properties {
         failWith(actual, error),
         error.getSuppressed.toList ==== List[Throwable](closeError),
         resource.closeCount.get ==== 1,
+      )
+    )
+  }
+
+  /** Unlike `Try`, this also catches the errors that are not `NonFatal`. */
+  private def catchAll[A](a: => A): Try[A] =
+    try Success(a)
+    catch {
+      case ex: Throwable => Failure(ex)
+    }
+
+  def testTryWithFunctionFailsWithFatalError: Result = {
+    val error      = new InterruptedException("function")
+    val closeError = new RuntimeException("close")
+    val resource   = new TestResource(() => fail(closeError))
+    val actual     = catchAll(IoUtil.tryWith(resource)(_ => fail(error)))
+    Result.all(
+      List(
+        failWith(actual, error),
+        error.getSuppressed.toList ==== List[Throwable](closeError),
+        resource.closeCount.get ==== 1,
+      )
+    )
+  }
+
+  def testTryWithBothFailWithSameError: Result = {
+    val error    = new RuntimeException("function and close")
+    val resource = new TestResource(() => fail(error))
+    val actual   = Try(IoUtil.tryWith(resource)(_ => fail(error)))
+    Result.all(
+      List(
+        failWith(actual, error),
+        error.getSuppressed.toList ==== List.empty[Throwable],
+        resource.closeCount.get ==== 1,
+      )
+    )
+  }
+
+  def testTryWithOpenFails: Result = {
+    val error     = new RuntimeException("open")
+    val openCount = new AtomicInteger(0)
+    val useCount  = new AtomicInteger(0)
+
+    def open(): TestResource = {
+      openCount.incrementAndGet()
+      fail(error)
+    }
+
+    val actual = Try(IoUtil.tryWith(open())(_ => useCount.incrementAndGet()))
+    Result.all(
+      List(
+        failWith(actual, error),
+        error.getSuppressed.toList ==== List.empty[Throwable],
+        openCount.get ==== 1,
+        useCount.get ==== 0,
+      )
+    )
+  }
+
+  def testTryWithOpenFailsOnlyFirstTime: Result = {
+    val error     = new RuntimeException("open")
+    val openCount = new AtomicInteger(0)
+    val resource  = new TestResource(() => ())
+
+    def open(): TestResource =
+      if (openCount.incrementAndGet() === 1) fail(error) else resource
+
+    val actual = Try(IoUtil.tryWith(open())(_ => 1))
+    Result.all(
+      List(
+        failWith(actual, error),
+        openCount.get ==== 1,
+        resource.closeCount.get ==== 0,
       )
     )
   }
