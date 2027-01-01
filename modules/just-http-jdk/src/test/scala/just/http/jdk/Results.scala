@@ -41,8 +41,8 @@ object Results {
     }
   }
 
-  def assertResponseA[A](actual: Body, expected: A)(implicit decoder: Decoder[A]): Result = {
-    Json.decodeBody(actual, decoder) match {
+  def assertResponseA[A: Decoder](actual: Body, expected: A): Result = {
+    Json.decodeBody(actual) match {
       case Right(a) =>
         a ==== expected
       case Left(error) =>

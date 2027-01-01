@@ -43,12 +43,10 @@ object IoUtil {
 
   @SuppressWarnings(Array("org.wartremover.warts.Var", "org.wartremover.warts.While"))
   def transfer(bufferSize: Int, inputStream: InputStream, outputStream: OutputStream): Unit = {
-    var read = 0L
     val buff = new Array[Byte](bufferSize)
     var n    = inputStream.read(buff)
     while (n > 0) {
       outputStream.write(buff, 0, n)
-      read += n
       n = inputStream.read(buff)
     }
     ()

@@ -58,9 +58,9 @@ object Http extends CrossVersion {
 
   }
 
-  private[this] sealed trait NonGetMethod
+  private[Http] sealed trait NonGetMethod
 
-  private[this] object NonGetMethod {
+  private[Http] object NonGetMethod {
     case object Post extends NonGetMethod
     case object Put extends NonGetMethod
     case object Delete extends NonGetMethod
