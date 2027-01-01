@@ -20,6 +20,9 @@ object BodySpec extends Properties {
     property("test Body should not be equal to Array[Byte]", testArray),
     property("test Request with the same Body bytes should be equal and have the same hashCode", testRequest),
     property("test Response with the same Body bytes should be equal and have the same hashCode", testResponse),
+    example("test Body.empty.toString", testEmptyToString),
+    property("test Body.toString should show only the number of bytes", testToString),
+    property("test toString of the types with a Body should show only the number of bytes", testToStringWithBody),
   )
 
   def testEmpty: Result =
@@ -88,5 +91,44 @@ object BodySpec extends Properties {
   } yield {
     def response(body: Body): Response = Response(Status(200), Response.Headers.empty, body)
     assertSame(response(Body(bytes)), response(Body(bytes.clone())))
+  }
+
+  def testEmptyToString: Result = String.valueOf(Body.empty) ==== "Body(bytes.length=0)"
+
+  def testToString: Property = for {
+    bytes <- genBytes.log("bytes")
+  } yield {
+    val expected = s"Body(bytes.length=${bytes.length.toString})"
+    Result.all(
+      List(
+        String.valueOf(Body(bytes)) ==== expected,
+        String.valueOf(Body(bytes.clone())) ==== expected,
+      )
+    )
+  }
+
+  def testToStringWithBody: Property = for {
+    bytes <- genBytes.log("bytes")
+  } yield {
+    val body     = Body(bytes)
+    val expected = s"Body(bytes.length=${bytes.length.toString})"
+    val request  = Request(
+      URI.create("http://localhost:8000/post"),
+      Request.Method.post,
+      Request.Headers.empty,
+      Request.Params.empty,
+      body
+    )
+    Result.all(
+      List(
+        String.valueOf(request) ====
+          s"Request(http://localhost:8000/post,Post,Headers(List()),Params(List()),$expected)",
+        String.valueOf(Response(Status(200), Response.Headers.empty, body)) ====
+          s"Response(Status(200),Headers(List()),$expected)",
+        String.valueOf(Response.Error.decodingFailure(body, "error")) ==== s"DecodingFailure($expected,error)",
+        String.valueOf(Response.Error.httpError(Status(500), body, "error")) ====
+          s"HttpError(Status(500),$expected,error)",
+      )
+    )
   }
 }
