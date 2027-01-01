@@ -42,9 +42,15 @@ lazy val core = module("core")
   .settings(
     libraryDependencies ++= (
       if (scalaVersion.value.startsWith("3"))
-        List.empty
+        List(
+          libs.refined4sCore,
+          libs.refined4SRefinedCompatScala3,
+        )
       else
-        List(libs.newtype)
+        List(
+          libs.newtype,
+          libs.refined4SRefinedCompatScala2,
+        )
     ) ++ libs.extras
   )
 

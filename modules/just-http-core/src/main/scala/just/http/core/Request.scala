@@ -2,7 +2,6 @@ package just.http.core
 
 import cats.{Eq, Show}
 import extras.render.Render
-import io.estatico.newtype.macros.newtype
 
 import java.net.URI
 
@@ -11,7 +10,7 @@ import java.net.URI
   */
 final case class Request(uri: URI, method: Request.Method, headers: Request.Headers, params: Request.Params, body: Body)
 
-object Request {
+object Request extends RequestCompat {
   trait ToRequest[A] {
     def toRequest(a: A): Request
   }
@@ -50,11 +49,6 @@ object Request {
     implicit val methodShow: Show[Method] = Show.fromToString
   }
 
-  @newtype case class Header(value: (String, String))
-  object Header {
-    def unapply(header: Header): Some[(String, String)] = Some(header.value)
-  }
-
   final case class Headers(headers: List[Header])
 
   object Headers {
@@ -69,11 +63,6 @@ object Request {
       def :+(header: Header): Headers = headers.copy(headers.headers :+ header)
 
     }
-  }
-
-  @newtype case class Param(value: (String, String))
-  object Param {
-    def unapply(param: Param): Some[(String, String)] = Some(param.value)
   }
 
   final case class Params(params: List[Param])
