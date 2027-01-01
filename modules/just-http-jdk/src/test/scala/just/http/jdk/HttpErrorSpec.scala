@@ -61,8 +61,7 @@ object HttpErrorSpec extends Properties {
       HttpError.uriSyntaxError(uri, cause),
       HttpError.UriSyntaxError(uri, cause),
       Some(cause),
-      // "sytax" is how HttpError.render spells it.
-      s"URI sytax error: URI: $uri - $reason: $uri"
+      s"URI syntax error: URI: $uri - $reason: $uri"
     )
   }
 
