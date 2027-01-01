@@ -57,7 +57,9 @@ object JdkClientSpec extends Properties {
       .withTests(nTimes)
       .noShrinking,
     example("test JdkClient.run should raise the HttpError in the effect", testJdkClientRunError),
-    example("test JdkClient.download should raise the HttpError in the effect", testJdkClientDownloadError)
+    example("test JdkClient.download should raise the HttpError in the effect", testJdkClientDownloadError),
+    example("test JdkClient.run should return the Response for an error status", testJdkClientRunErrorStatus),
+    example("test JdkClient.download should raise UnexpectedStatus in the effect", testJdkClientDownloadErrorStatus)
   )
 
   def testJdkClientGet: Result = {
@@ -735,6 +737,53 @@ object JdkClientSpec extends Properties {
       .download(request)((_, _, _) => "downloaded")
       .attempt
       .map(_ ==== Left(just.http.jdk.HttpError.unsupportedMethod(request)))
+      .unsafeRunSync()
+  }
+
+  def testJdkClientRunErrorStatus: Result = {
+    val request = Request(
+      URI.create(s"http://$hostname:8000/status/404"),
+      Request.Method.get,
+      Request.Headers.empty,
+      Request.Params.empty,
+      Body.empty
+    )
+
+    implicit val client: Client[IO]                           = JdkClient[IO]
+    implicit val requestToRequest: Request.ToRequest[Request] = new Request.ToRequest[Request] {
+      override def toRequest(a: Request): Request = a
+    }
+
+    just
+      .http
+      .core
+      .Http
+      .run[IO, Request, Status](request) { response =>
+        just.http.core.HttpError.unexpectedStatus(request, response.status, none[String]).asLeft[Status]
+      }
+      .map(_ ==== Left(just.http.core.HttpError.unexpectedStatus(request, Status(404), none[String])))
+      .unsafeRunSync()
+  }
+
+  def testJdkClientDownloadErrorStatus: Result = {
+    val request = Request(
+      URI.create(s"http://$hostname:8000/status/404"),
+      Request.Method.get,
+      Request.Headers.empty,
+      Request.Params.empty,
+      Body.empty
+    )
+    JdkClient[IO]
+      .download(request)((_, _, _) => "downloaded")
+      .attempt
+      .map {
+        case Left(just.http.jdk.HttpError.UnexpectedStatus(status, _, _)) =>
+          status ==== Status(404)
+        case Left(error) =>
+          Result.failure.log(s"UnexpectedStatus was expected but got: ${String.valueOf(error.getMessage)}")
+        case Right(result) =>
+          Result.failure.log(s"An error was expected but got: $result")
+      }
       .unsafeRunSync()
   }
 

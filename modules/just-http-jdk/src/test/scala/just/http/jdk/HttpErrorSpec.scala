@@ -2,7 +2,7 @@ package just.http.jdk
 
 import hedgehog._
 import hedgehog.runner._
-import just.http.core.{Body, Request}
+import just.http.core.{Body, Request, Status}
 
 import java.io.IOException
 import java.net.{URI, URISyntaxException}
@@ -20,6 +20,7 @@ object HttpErrorSpec extends Properties {
     property("test IoError", testIoError),
     property("test ServerError", testServerError),
     example("test UnsupportedMethod", testUnsupportedMethod),
+    property("test UnexpectedStatus", testUnexpectedStatus),
   )
 
   private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
@@ -99,6 +100,29 @@ object HttpErrorSpec extends Properties {
   } yield {
     val cause = new RuntimeException(message)
     assertError(HttpError.serverError(cause), HttpError.ServerError(cause), Some(cause), s"ServerError: $message")
+  }
+
+  def testUnexpectedStatus: Property = for {
+    status <- Gen.int(Range.linear(300, 599)).log("status")
+  } yield {
+    val headers = Response.Headers(List(Response.Header("X-Test" -> List("a"))))
+    val bytes   = Array[Byte](1, 2, 3)
+    val actual  = HttpError.unexpectedStatus(Status(status), headers, Body(bytes))
+    actual match {
+      // Two Body values with the same bytes are not equal, so the parts are compared.
+      case HttpError.UnexpectedStatus(actualStatus, actualHeaders, actualBody) =>
+        Result.all(
+          List(
+            actualStatus ==== Status(status),
+            actualHeaders ==== headers,
+            actualBody.bytes.toList ==== bytes.toList,
+            Option(actual.getCause) ==== None,
+            HttpError.render(actual) ==== s"Unexpected status: ${status.toString}",
+          )
+        )
+      case error =>
+        Result.failure.log(s"UnexpectedStatus was expected but got: ${HttpError.render(error)}")
+    }
   }
 
   def testUnsupportedMethod: Result = Result.all(

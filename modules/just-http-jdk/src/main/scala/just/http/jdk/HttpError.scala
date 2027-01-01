@@ -1,7 +1,7 @@
 package just.http.jdk
 
 import cats.syntax.all._
-import just.http.core.Request
+import just.http.core.{Body, Request, Status}
 
 import java.io.IOException
 import java.net.{URI, URISyntaxException, URLConnection}
@@ -25,6 +25,7 @@ object HttpError {
   final case class IoError(ioException: IOException) extends HttpError(ioException.some)
   final case class ServerError(nonFatal: Throwable) extends HttpError(nonFatal.some)
   final case class UnsupportedMethod(request: Request) extends HttpError(none)
+  final case class UnexpectedStatus(status: Status, headers: Response.Headers, body: Body) extends HttpError(none)
 
   def unsupportedUrlConnection(urlConnection: URLConnection): HttpError =
     UnsupportedUrlConnection(urlConnection)
@@ -45,6 +46,9 @@ object HttpError {
     ServerError(nonFatal)
 
   def unsupportedMethod(request: Request): HttpError = UnsupportedMethod(request)
+
+  def unexpectedStatus(status: Status, headers: Response.Headers, body: Body): HttpError =
+    UnexpectedStatus(status, headers, body)
 
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
@@ -67,5 +71,8 @@ object HttpError {
 
     case UnsupportedMethod(request) =>
       s"${Request.Method.render(request.method)} method is unsupported for this request: ${request.uri.toString}"
+
+    case UnexpectedStatus(status, _, _) =>
+      s"Unexpected status: ${status.status.toString}"
   }
 }

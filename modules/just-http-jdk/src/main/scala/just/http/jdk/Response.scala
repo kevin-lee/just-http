@@ -2,11 +2,11 @@ package just.http.jdk
 
 import cats.syntax.all._
 import just.http.CrossVersion.JavaConverters._
-import just.http.core.Constants.charsets
 import just.http.core.{Body, IoUtil, Status}
 import just.http.jdk.Connection.HttpConnection
 
-import java.io.{ByteArrayOutputStream, InputStream}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
+import java.net.HttpURLConnection
 
 /** @author Kevin Lee
   * @since 2019-04-17
@@ -31,49 +31,51 @@ object Response {
       )
     }
 
+  /** It returns the Response for any status, so the caller has to check the status. */
   def fromConnectionToResponse(connection: HttpConnection): Either[HttpError, Response] =
     fromConnection(connection)(Response.toResponse)
 
+  /** It calls the responseHandler for any status. The InputStream is empty when the response has no body. */
   def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
   ): Either[HttpError, A] = {
     val httpUrlConnection = connection.httpUrlConnection
     val status            = Status(httpUrlConnection.getResponseCode)
 
-    status match {
-      case Status(200) =>
-        IoUtil.tryWith(httpUrlConnection.getInputStream) { input =>
-          val headers =
-            httpUrlConnection.getHeaderFields.asScala.toList.map {
-              case (k, v) =>
-                Response.Header(k -> v.asScala.toList)
-            }
-          responseHandler(status, Response.Headers(headers), input).asRight
+    IoUtil.tryWith(openBody(httpUrlConnection, status)) { input =>
+      val headers =
+        httpUrlConnection.getHeaderFields.asScala.toList.map {
+          case (k, v) =>
+            Response.Header(k -> v.asScala.toList)
         }
-
-      case Status(statusCode) if statusCode / 100 === 3 =>
-        // TODO: finish it
-        println(s"""${statusCode.toString}
-             |""".stripMargin)
-        ???
-
-      case Status(statusCode) =>
-        // TODO: finish it
-        val error = Option(httpUrlConnection.getErrorStream)
-          .fold("") {
-            IoUtil.tryWith(_) { input =>
-              IoUtil.tryWith(new ByteArrayOutputStream()) { output =>
-                IoUtil.transfer(8192, input, output)
-                new String(output.toByteArray, charsets.Utf8)
-              }
-            }
-          }
-        println(s"""${statusCode.toString}
-             |error: $error
-             |""".stripMargin)
-        ???
-
+      responseHandler(status, Response.Headers(headers), input).asRight
     }
   }
+
+  /** It calls the responseHandler only for the success statuses (2xx).
+    * For any other status, it returns HttpError.UnexpectedStatus.
+    */
+  def fromSuccessfulConnection[A](connection: HttpConnection)(
+    responseHandler: (Status, Headers, InputStream) => A
+  ): Either[HttpError, A] =
+    fromConnection(connection) { (status, headers, input) =>
+      if (isSuccess(status)) {
+        responseHandler(status, headers, input).asRight[HttpError]
+      } else {
+        HttpError.unexpectedStatus(status, headers, toResponse(status, headers, input).body).asLeft[A]
+      }
+    }.flatten
+
+  private def isSuccess(status: Status): Boolean = status.status / 100 === 2
+
+  /** HttpURLConnection.getInputStream throws an IOException for 4xx and 5xx.
+    * The body is then in getErrorStream, which is null when the response has no body.
+    */
+  private def openBody(httpUrlConnection: HttpURLConnection, status: Status): InputStream =
+    if (status.status >= 400) {
+      Option(httpUrlConnection.getErrorStream).getOrElse(new ByteArrayInputStream(Array.emptyByteArray))
+    } else {
+      httpUrlConnection.getInputStream
+    }
 
 }
