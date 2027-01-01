@@ -13,7 +13,10 @@ object AuthSpec extends Properties {
 
   override def tests: List[Test] = List(
     property("test auth toBasic", testAuthToBasic),
-    property("test auth toHeader", testAuthToHeader)
+    property("test auth toHeader", testAuthToHeader),
+    property("test auth equality with the same credentials", testAuthEqual),
+    property("test auth equality with different credentials", testAuthNotEqual),
+    property("test auth toString should not show the credentials", testAuthToString)
   )
 
   def testAuthToBasic: Property = for {
@@ -40,4 +43,36 @@ object AuthSpec extends Properties {
         }
     }
   }
+
+  def testAuthEqual: Property = for {
+    credentials <- Gen.string(Gen.alphaNum, Range.linear(1, 30)).log("credentials")
+  } yield {
+    val auth1 = Auth.basic(credentials)
+    val auth2 = Auth.basic(credentials)
+    Result.all(
+      List(
+        auth1 ==== auth2,
+        auth1.hashCode ==== auth2.hashCode
+      )
+    )
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  def testAuthNotEqual: Property = for {
+    credentials <- Gen.string(Gen.alphaNum, Range.linear(1, 30)).log("credentials")
+    extra       <- Gen.alphaNum.log("extra")
+  } yield {
+    val auth = Auth.basic(credentials)
+    Result.all(
+      List(
+        Result.diff(auth, Auth.basic(s"$credentials${extra.toString}"))(!_.equals(_)),
+        Result.diff(auth, credentials)(!_.equals(_))
+      )
+    )
+  }
+
+  def testAuthToString: Property = for {
+    username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
+    password <- Gen.string(Gen.alphaNum, Range.linear(6, 26)).log("password")
+  } yield String.valueOf(Auth.toBasic(username, password)) ==== "Auth.Basic(**PROTECTED**)"
 }

@@ -1,0 +1,222 @@
+package just.http.jdk
+
+import hedgehog._
+import hedgehog.runner._
+import just.http.CrossVersion.JavaConverters._
+import just.http.core.Gens.ListRange
+import just.http.core.{Gens, Request}
+
+import java.net.{HttpURLConnection, URI}
+import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+
+/** None of these tests open a network connection.
+  *
+  * @author Kevin Lee
+  * @since 2027-01-01
+  */
+object ConnectionSpec extends Properties {
+
+  override def tests: List[Test] = List(
+    property("test uri with a valid URI", testUri),
+    example("test urlEncodeWithUtf8", testUrlEncodeWithUtf8),
+    property("test buildParams", testBuildParams),
+    example("test buildParams should ignore params without a name", testBuildParamsWithoutName),
+    example("test buildParams with empty params", testBuildParamsEmpty),
+    property("test uriWithParams", testUriWithParams),
+    example("test uriWithParams with an invalid authority", testUriWithParamsInvalid),
+    property("test toUrl with an absolute URI", testToUrl),
+    property("test toUrl with a relative URI", testToUrlRelative),
+    example("test toUrl with an unknown protocol", testToUrlUnknownProtocol),
+    example("test openConnection should return IoError when it fails", testOpenConnectionFailure),
+    example("test toHttpConnection with http", testToHttpConnectionHttp),
+    example("test toHttpConnection with https", testToHttpConnectionHttps),
+    example("test toHttpConnection with an unsupported connection", testToHttpConnectionUnsupported),
+    example("test toHttpConnection should return the errors of toUrl and openConnection", testToHttpConnectionErrors),
+    example("test setMethod", testSetMethod),
+    property("test setRequestHeaders", testSetRequestHeaders),
+    example("test setRequestHeaders should ignore headers without a name", testSetRequestHeadersWithoutName),
+  )
+
+  private def params(pairs: List[(String, String)]): Request.Params =
+    Request.Params(pairs.map(Request.Param(_)))
+
+  private def unexpected[A](actual: Either[HttpError, A], expected: String): Result =
+    Result
+      .failure
+      .log(s"$expected was expected")
+      .log(actual.fold(error => s"Left(${HttpError.render(error)})", value => s"Right(${String.valueOf(value)})"))
+
+  private def withHttpConnection(uri: String)(f: HttpURLConnection => Result): Result =
+    Connection.toHttpConnection(URI.create(uri)) match {
+      case Right(Connection.HttpConnection(connection)) => f(connection)
+      case actual @ Left(_) => unexpected(actual, "Right(HttpConnection)")
+    }
+
+  def testUri: Property = for {
+    path <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
+  } yield {
+    val uri = s"http://localhost:8000/$path?a=b"
+    Connection.uri(uri) ==== Right(URI.create(uri))
+  }
+
+  def testUrlEncodeWithUtf8: Result =
+    Connection.urlEncodeWithUtf8(
+      List("a b" -> "c d", "a+b" -> "c&d=e", "한글" -> "é", "" -> "").map(Request.Param(_))
+    ) ==== List(
+      "a%20b"              -> "c%20d",
+      "a%2Bb"              -> "c%26d%3De",
+      "%ED%95%9C%EA%B8%80" -> "%C3%A9",
+      ""                   -> "",
+    )
+
+  def testBuildParams: Property =
+    for {
+      pairs <- Gens.genUniqueAlphaNumStringPairs(10, 10, ListRange((0, 10))).log("pairs")
+    } yield Connection.buildParams(params(pairs)) ====
+      pairs.map { case (name, value) => s"$name=$value" }.mkString("&")
+
+  def testBuildParamsWithoutName: Result =
+    Connection.buildParams(params(List("a" -> "1", "" -> "2", "b" -> "", "c d" -> "3 4"))) ====
+      "a=1&b=&c%20d=3%204"
+
+  def testBuildParamsEmpty: Result =
+    Connection.buildParams(Request.Params.empty) ==== ""
+
+  def testUriWithParams: Property = for {
+    path  <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
+    pairs <- Gens.genUniqueAlphaNumStringPairs(10, 10, ListRange((1, 10))).log("pairs")
+  } yield {
+    val query = pairs.map { case (name, value) => s"$name=$value" }.mkString("&")
+    Connection.uriWithParams(URI.create(s"https://user@localhost:8443/$path"), params(pairs)) ====
+      Right(URI.create(s"https://user@localhost:8443/$path?$query"))
+  }
+
+  def testUriWithParamsInvalid: Result =
+    // The decoded authority is [a:b], which is not a valid IPv6 address.
+    Connection.uriWithParams(URI.create("http://%5Ba:b%5D/path"), params(List("a" -> "1"))) match {
+      case Left(HttpError.UriSyntaxError(description, _)) =>
+        description ====
+          """schema: http
+            |authority: [a:b]
+            |path: /path
+            |query: a=1""".stripMargin
+      case actual => unexpected(actual, "Left(UriSyntaxError)")
+    }
+
+  def testToUrl: Property = for {
+    path <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
+  } yield {
+    val uri = s"http://localhost:8000/$path"
+    Connection.toUrl(URI.create(uri)).map(_.toExternalForm) ==== Right(uri)
+  }
+
+  def testToUrlRelative: Property = for {
+    path <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
+  } yield {
+    val uri = URI.create(s"/$path")
+    Connection.toUrl(uri) ==== Left(HttpError.NonAbsoluteUri(uri))
+  }
+
+  def testToUrlUnknownProtocol: Result = {
+    val uri = URI.create("unknown://localhost")
+    Connection.toUrl(uri) ==== Left(HttpError.MalformedUrl(uri, "unknown protocol: unknown"))
+  }
+
+  // The jrt protocol handler of the JDK throws MalformedURLException, which is an IOException,
+  // from openConnection when the path does not start with a slash.
+  private val failingUri: URI = URI.create("jrt:no-slash")
+
+  def testOpenConnectionFailure: Result =
+    Connection.openConnection(failingUri.toURL) match {
+      case Left(HttpError.IoError(_)) => Result.success
+      case actual => unexpected(actual, "Left(IoError)")
+    }
+
+  def testToHttpConnectionHttp: Result =
+    withHttpConnection("http://localhost:8000/get") { connection =>
+      Result.all(
+        List(
+          Result.assert(!classOf[HttpsURLConnection].isInstance(connection)).log("It should not be HTTPS"),
+          connection.getURL.toExternalForm ==== "http://localhost:8000/get",
+        )
+      )
+    }
+
+  def testToHttpConnectionHttps: Result =
+    withHttpConnection("https://localhost:8443/get") { connection =>
+      Result.all(
+        List(
+          Result.assert(classOf[HttpsURLConnection].isInstance(connection)).log("It should be HTTPS"),
+          connection.getURL.toExternalForm ==== "https://localhost:8443/get",
+        )
+      )
+    }
+
+  def testToHttpConnectionUnsupported: Result =
+    Connection.toHttpConnection(URI.create("file:///tmp")) match {
+      case Left(HttpError.UnsupportedUrlConnection(urlConnection)) =>
+        urlConnection.getURL.getProtocol ==== "file"
+      case actual => unexpected(actual, "Left(UnsupportedUrlConnection)")
+    }
+
+  def testToHttpConnectionErrors: Result = {
+    val relativeUri = URI.create("/get")
+    Result.all(
+      List(
+        Connection.toHttpConnection(relativeUri) ==== Left(HttpError.NonAbsoluteUri(relativeUri)),
+        Connection.toHttpConnection(failingUri) match {
+          case Left(HttpError.IoError(_)) => Result.success
+          case actual => unexpected(actual, "Left(IoError)")
+        },
+      )
+    )
+  }
+
+  def testSetMethod: Result = Result.all(
+    List(
+      Request.Method.get    -> "GET",
+      Request.Method.post   -> "POST",
+      Request.Method.put    -> "PUT",
+      Request.Method.delete -> "DELETE",
+      Request.Method.head   -> "HEAD",
+    ).map {
+      case (method, expected) =>
+        withHttpConnection("http://localhost:8000") { connection =>
+          Connection.setMethod(Connection.httpConnection(connection), method)
+          connection.getRequestMethod ==== expected
+        }
+    }
+  )
+
+  def testSetRequestHeaders: Property =
+    for {
+      headers <- Gens.genHeaders(5, 5, ListRange((0, 10))).log("headers")
+    } yield withHttpConnection("http://localhost:8000") { connection =>
+      Connection.setRequestHeaders(
+        Connection.httpConnection(connection),
+        Request.Headers(headers.map(Request.Header(_)))
+      )
+      connection
+        .getRequestProperties
+        .asScala
+        .toList
+        .map { case (name, values) => (name, values.asScala.toList) }
+        .sortBy {
+          case (name, _) => name
+        } ==== headers.map { case (name, value) => (name.toLowerCase(Locale.ENGLISH), List(value)) }.sortBy {
+        case (name, _) => name
+      }
+    }
+
+  def testSetRequestHeadersWithoutName: Result =
+    withHttpConnection("http://localhost:8000") { connection =>
+      Connection.setRequestHeaders(
+        Connection.httpConnection(connection),
+        Request.Headers(List("" -> "ignored", "a" -> "1").map(Request.Header(_)))
+      )
+      connection.getRequestProperties.asScala.toList.map {
+        case (name, values) => (name, values.asScala.toList)
+      } ==== List("a" -> List("1"))
+    }
+}

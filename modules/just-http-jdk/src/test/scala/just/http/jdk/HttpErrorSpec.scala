@@ -1,0 +1,128 @@
+package just.http.jdk
+
+import hedgehog._
+import hedgehog.runner._
+import just.http.core.{Body, Request}
+
+import java.io.IOException
+import java.net.{URI, URISyntaxException}
+
+/** @author Kevin Lee
+  * @since 2027-01-01
+  */
+object HttpErrorSpec extends Properties {
+
+  override def tests: List[Test] = List(
+    example("test UnsupportedUrlConnection", testUnsupportedUrlConnection),
+    property("test UriSyntaxError", testUriSyntaxError),
+    property("test NonAbsoluteUri", testNonAbsoluteUri),
+    property("test MalformedUrl", testMalformedUrl),
+    property("test IoError", testIoError),
+    property("test ServerError", testServerError),
+    example("test UnsupportedMethod", testUnsupportedMethod),
+  )
+
+  private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
+
+  private def assertError(
+    actual: HttpError,
+    expected: HttpError,
+    expectedCause: Option[Throwable],
+    expectedRendered: String
+  ): Result =
+    Result.all(
+      List(
+        actual ==== expected,
+        Option(actual.getCause) ==== expectedCause,
+        HttpError.render(actual) ==== expectedRendered,
+      )
+    )
+
+  def testUnsupportedUrlConnection: Result = {
+    val urlConnection = URI.create("file:///tmp").toURL.openConnection()
+    assertError(
+      HttpError.unsupportedUrlConnection(urlConnection),
+      HttpError.UnsupportedUrlConnection(urlConnection),
+      None,
+      s"URLConnection is not supported. URLConnection: ${String.valueOf(urlConnection)}"
+    )
+  }
+
+  def testUriSyntaxError: Property = for {
+    uri    <- genText.log("uri")
+    reason <- genText.log("reason")
+  } yield {
+    val cause = new URISyntaxException(uri, reason)
+    assertError(
+      HttpError.uriSyntaxError(uri, cause),
+      HttpError.UriSyntaxError(uri, cause),
+      Some(cause),
+      // "sytax" is how HttpError.render spells it.
+      s"URI sytax error: URI: $uri - $reason: $uri"
+    )
+  }
+
+  def testNonAbsoluteUri: Property = for {
+    path <- genText.log("path")
+  } yield {
+    val uri = URI.create(path)
+    assertError(
+      HttpError.nonAbsoluteUri(uri),
+      HttpError.NonAbsoluteUri(uri),
+      None,
+      s"URI is not absolute. URI: $path"
+    )
+  }
+
+  def testMalformedUrl: Property = for {
+    path    <- genText.log("path")
+    message <- genText.log("message")
+  } yield {
+    val uri = URI.create(path)
+    assertError(
+      HttpError.malformedUrl(uri, message),
+      HttpError.MalformedUrl(uri, message),
+      None,
+      s"$message. URL: $path"
+    )
+  }
+
+  def testIoError: Property = for {
+    message <- genText.log("message")
+  } yield {
+    val cause = new IOException(message)
+    assertError(HttpError.ioError(cause), HttpError.IoError(cause), Some(cause), s"IOException: $message")
+  }
+
+  def testServerError: Property = for {
+    message <- genText.log("message")
+  } yield {
+    val cause = new RuntimeException(message)
+    assertError(HttpError.serverError(cause), HttpError.ServerError(cause), Some(cause), s"ServerError: $message")
+  }
+
+  def testUnsupportedMethod: Result = Result.all(
+    List(
+      Request.Method.get    -> "GET",
+      Request.Method.post   -> "POST",
+      Request.Method.put    -> "PUT",
+      Request.Method.delete -> "DELETE",
+      Request.Method.head   -> "HEAD",
+    ).map {
+      case (method, name) =>
+        val request = Request(
+          URI.create("http://localhost:8000/get"),
+          method,
+          Request.Headers.empty,
+          Request.Params.empty,
+          Body.empty
+        )
+        assertError(
+          HttpError.unsupportedMethod(request),
+          HttpError.UnsupportedMethod(request),
+          None,
+          s"$name method is unsupported for this request: http://localhost:8000/get"
+        )
+    }
+  )
+}
