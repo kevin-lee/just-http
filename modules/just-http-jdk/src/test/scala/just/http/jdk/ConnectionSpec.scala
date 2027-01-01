@@ -1,5 +1,6 @@
 package just.http.jdk
 
+import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
 import just.http.CrossVersion.JavaConverters._
@@ -19,6 +20,10 @@ object ConnectionSpec extends Properties {
 
   override def tests: List[Test] = List(
     property("test uri with a valid URI", testUri),
+    example("test uri with each form of a valid URI", testUriValidForms),
+    property("test uri with an invalid URI should return UriSyntaxError", testUriInvalid),
+    example("test uri with each form of an invalid URI", testUriInvalidForms),
+    property("test uri should accept the same URIs as URI.create", testUriSameAsUriCreate).withTests(1000),
     example("test urlEncodeWithUtf8", testUrlEncodeWithUtf8),
     property("test buildParams", testBuildParams),
     example("test buildParams should ignore params without a name", testBuildParamsWithoutName),
@@ -59,6 +64,71 @@ object ConnectionSpec extends Properties {
     val uri = s"http://localhost:8000/$path?a=b"
     Connection.uri(uri) ==== Right(URI.create(uri))
   }
+
+  def testUriValidForms: Result = Result.all(
+    List(
+      "",
+      "/path",
+      "?a=b",
+      "//localhost/path",
+      "http://localhost",
+      "HTTP://LOCALHOST:8000/",
+      "https://user:password@localhost:8443/path;p=1?a=b&c=d#fragment",
+      "http://127.0.0.1:8000/",
+      "http://[::1]:8000/",
+      "http://host_name/path",
+      "http://localhost/a%20b?c=%ED%95%9C",
+      "http://localhost/한글?é=값",
+      "http:///path",
+      "mailto:user@localhost",
+      "file:/tmp",
+    ).map(uri => Connection.uri(uri) ==== Right(URI.create(uri)))
+  )
+
+  def testUriInvalid: Property = for {
+    before  <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("before")
+    illegal <- Gen.elementUnsafe(" \"<>\\^`{|}".toList).log("illegal")
+    after   <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("after")
+  } yield {
+    val validPart = s"http://localhost:8000/$before"
+    val uri       = s"$validPart${illegal.toString}$after"
+    Connection.uri(uri) match {
+      case Left(HttpError.UriSyntaxError(invalidUri, cause)) =>
+        Result.all(
+          List(
+            invalidUri ==== uri,
+            cause.getInput ==== uri,
+            cause.getIndex ==== validPart.length,
+          )
+        )
+      case actual => unexpected(actual, "Left(UriSyntaxError)")
+    }
+  }
+
+  // The message and the index of the cause depend on the Java version, so this test does not check them.
+  def testUriInvalidForms: Result = Result.all(
+    List(
+      "http://a b",
+      "http://",
+      "http:",
+      ":",
+      "1http://localhost",
+      "http://localhost/%z",
+      "http://[::1",
+    ).map { uri =>
+      Connection.uri(uri) match {
+        case Left(HttpError.UriSyntaxError(invalidUri, cause)) =>
+          Result.all(List(invalidUri ==== uri, cause.getInput ==== uri))
+        case actual => unexpected(actual, "Left(UriSyntaxError)")
+      }
+    }
+  )
+
+  def testUriSameAsUriCreate: Property =
+    for {
+      uri <- Gen.string(Gen.elementUnsafe("ab01:/?#[]@%.- ^한".toList), Range.linear(0, 10)).log("uri")
+    } yield Connection.uri(uri).toOption ====
+      Either.catchOnly[IllegalArgumentException](URI.create(uri)).toOption
 
   def testUrlEncodeWithUtf8: Result =
     Connection.urlEncodeWithUtf8(
