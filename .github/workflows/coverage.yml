@@ -31,6 +31,10 @@ jobs:
           cache: sbt
       - uses: sbt/setup-sbt@v1
 
+      # The jdk module tests send requests to httpbin.
+      - name: Run the Docker compose
+        run: docker compose -f .docker/docker-compose.yml up -d web
+
       - name: "[Codecov] Report ${{ matrix.scala.name }} ${{ matrix.scala.version }} - ${{ github.run_number }}"
         if: ${{ matrix.scala.report == 'report' }}
         env:
