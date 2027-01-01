@@ -66,7 +66,7 @@ object HttpError {
     */
   def render(httpError: HttpError): String = httpError match {
     case UnsupportedUrlConnection(urlConnection) =>
-      s"URLConnection is not supported. URLConnection: ${UriSecrets.hide(urlConnection.toString)}"
+      s"URLConnection is not supported. URLConnection: ${UriSecrets.hideInText(urlConnection.toString)}"
 
     case UriSyntaxError(uri, uriSyntaxException) =>
       s"URI syntax error: URI: ${UriSecrets.hide(uri)} - ${UriSecrets.hideInUriSyntaxException(uriSyntaxException).getMessage}"
@@ -75,7 +75,7 @@ object HttpError {
       s"URI is not absolute. URI: ${UriSecrets.hide(uri.toString)}"
 
     case MalformedUrl(uri, message) =>
-      s"${UriSecrets.hide(message)}. URL: ${UriSecrets.hide(uri.toString)}"
+      s"${malformedUrlReason(uri, message)}. URL: ${UriSecrets.hide(uri.toString)}"
 
     case IoError(ioException) =>
       s"IOException: ${messageOrClassName(ioException)}"
@@ -92,6 +92,17 @@ object HttpError {
     case UnexpectedStatus(status, _, _) =>
       s"Unexpected status: ${status.status.toString}"
   }
+
+  /** The message of Java for a URL that is written wrongly can have a part of the password, for example
+    * Error at index 0 in: "pass" for http://user:pass/word@localhost. So it is not shown for such a URL.
+    */
+  private def malformedUrlReason(uri: URI, message: String): String =
+    if (UriSecrets.hasMisplacedUserInfo(uri.toString)) {
+      "The URL is written wrongly, for example without a scheme or with a character in the user info " +
+        "that is not percent-encoded"
+    } else {
+      UriSecrets.hideInText(message)
+    }
 
   /** getMessage is null when the exception has no message. */
   private def messageOrClassName(throwable: Throwable): String =
