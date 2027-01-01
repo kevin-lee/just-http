@@ -43,6 +43,14 @@ object ConnectionSpec extends Properties {
     example("test toHttpConnection with https", testToHttpConnectionHttps),
     example("test toHttpConnection with an unsupported connection", testToHttpConnectionUnsupported),
     example("test toHttpConnection should return the errors of toUrl and openConnection", testToHttpConnectionErrors),
+    example("test toHttpConnection should accept each form of a valid host and port", testToHttpConnectionValidForms),
+    property("test toHttpConnection with a port that is in range", testToHttpConnectionPortInRange),
+    property("test toHttpConnection with a port that is out of range", testToHttpConnectionPortOutOfRange),
+    example(
+      "test toHttpConnection with each form of a port that is out of range",
+      testToHttpConnectionInvalidPortForms
+    ),
+    example("test toHttpConnection with each form of a URI without a host", testToHttpConnectionNoHostForms),
     example("test setMethod", testSetMethod),
     property("test setRequestHeaders", testSetRequestHeaders),
     example("test setRequestHeaders should ignore headers without a name", testSetRequestHeadersWithoutName),
@@ -328,6 +336,66 @@ object ConnectionSpec extends Properties {
       )
     )
   }
+
+  // URI.getHost is null for some of these hosts, but HttpURLConnection accepts them.
+  def testToHttpConnectionValidForms: Result = Result.all(
+    List(
+      "http://localhost",
+      "http://localhost:",
+      "http://localhost:0/",
+      "https://localhost:65535/",
+      "http://user:password@localhost:8000/",
+      "http://127.0.0.1:8000/",
+      "http://[::1]:8000/",
+      "http://a_b:8000/",
+      "http://한글:8000/",
+    ).map(uri => withHttpConnection(uri)(_.getURL.toExternalForm ==== uri))
+  )
+
+  def testToHttpConnectionPortInRange: Property =
+    for {
+      port <- Gen.int(Range.linear(0, 65535)).log("port")
+    } yield withHttpConnection(s"http://localhost:${port.toString}/")(_.getURL.getPort ==== port)
+
+  private def assertMalformedUrl(uri: String, message: String): Result =
+    Connection.toHttpConnection(URI.create(uri)) ==== Left(HttpError.MalformedUrl(URI.create(uri), message))
+
+  def testToHttpConnectionPortOutOfRange: Property =
+    for {
+      port <- Gen.int(Range.linear(65536, 1000000)).log("port")
+    } yield assertMalformedUrl(
+      s"http://localhost:${port.toString}/",
+      s"Port out of range: ${port.toString}"
+    )
+
+  def testToHttpConnectionInvalidPortForms: Result = Result.all(
+    List(
+      "http://localhost:65536"                -> "65536",
+      "https://localhost:99999/한글?q=1#f"      -> "99999",
+      "http://localhost:2147483647/"          -> "2147483647",
+      "http://user:password@localhost:99999/" -> "99999",
+      "http://[::1]:99999/"                   -> "99999",
+      "http://a_b:99999/"                     -> "99999",
+      "http://한글:99999/"                      -> "99999",
+    ).map { case (uri, port) => assertMalformedUrl(uri, s"Port out of range: $port") }
+  )
+
+  def testToHttpConnectionNoHostForms: Result = Result.all(
+    List(
+      "http:///foo",
+      "https:///foo",
+      "http:/foo",
+      "http:foo",
+      "http://?q=1",
+      "http://#f",
+      // Java connects to the local computer for these.
+      "http://:8000/",
+      "http://user@/",
+      "http://user@:8000/",
+      // It has no host and an invalid port.
+      "http://:99999/",
+    ).map(assertMalformedUrl(_, "No host"))
+  )
 
   def testSetMethod: Result = Result.all(
     List(

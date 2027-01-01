@@ -108,15 +108,32 @@ object Connection {
         HttpError.ioError(ex).asLeft
     }
 
+  private val MaxPort: Int = 65535
+
+  /** HttpURLConnection checks the host and the port only when it connects, and then it throws
+    * IllegalArgumentException, or connects to the local computer when there is a user or a port but no host.
+    * It uses the URL, because the host of a URI is null for some valid hosts, for example a_b.
+    */
+  private def validateHostAndPort(uri: URI, url: URL): Either[HttpError, Unit] =
+    for {
+      _ <- Either.cond(url.getHost.nonEmpty, (), HttpError.malformedUrl(uri, "No host"))
+      _ <- Either.cond(
+             url.getPort <= MaxPort,
+             (),
+             HttpError.malformedUrl(uri, s"Port out of range: ${url.getPort.toString}")
+           )
+    } yield ()
+
+  /** An http or https URI without a host or with a port that is out of range is HttpError.MalformedUrl. */
   def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
     for {
       validUrl      <- toUrl(uri)
       urlConnection <- openConnection(validUrl)
       response      <- urlConnection match {
                          case connection: HttpsURLConnection =>
-                           httpsConnection(connection).asRight
+                           validateHostAndPort(uri, validUrl).as(httpsConnection(connection))
                          case connection: HttpURLConnection =>
-                           httpConnection(connection).asRight
+                           validateHostAndPort(uri, validUrl).as(httpConnection(connection))
                          case urlConnection: URLConnection =>
                            HttpError.unsupportedUrlConnection(urlConnection).asLeft
                        }
