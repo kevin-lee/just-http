@@ -10,13 +10,13 @@ Just HTTP Client for Scala
 
 ### Requirements
 
-- Java Development Kit (JDK) 11 or later
+- Java Development Kit (JDK) 17 or later. Scala 3 needs JDK 17, and Scala 2.13 and 2.12 also work with JDK 11.
 - [sbt](https://www.scala-sbt.org)
 - Docker with Docker Compose, to run the `jdk` module tests
 
 ### Build
 
-Compile the code and create the JAR files with the default Scala version (2.13):
+Compile the code and create the JAR files with the default Scala version (3.9.0):
 
 ```shell
 sbt compile package
@@ -68,10 +68,8 @@ Put `++<version>` before the task. For example, to test with Scala 2.12:
 sbt ++2.12.20 test
 ```
 
-To test with all the supported Scala versions:
+To test with all the supported Scala versions (3.9.0, 2.13.18 and 2.12.20):
 
 ```shell
 sbt +test
 ```
-
-The code does not compile with Scala 3 yet.
