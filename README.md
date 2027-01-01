@@ -62,12 +62,16 @@ TEST_HOSTNAME=my-host sbt test
 
 ### Use a Different Scala Version
 
-Put `!` after the version to use it in all modules. For example, to test with Scala 2.12:
+Put `++<version>` before the task. For example, to test with Scala 2.12:
 
 ```shell
-sbt ++2.12.20! test
+sbt ++2.12.20 test
 ```
 
-Without `!`, sbt does not change the Scala version of the `core` and `jdk` modules. `sbt +test` has the same problem.
+To test with all the supported Scala versions:
+
+```shell
+sbt +test
+```
 
 The code does not compile with Scala 3 yet.
