@@ -1,13 +1,12 @@
 package just.http.jdk
 
 import cats.syntax.all._
-import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import hedgehog._
 import hedgehog.runner._
 import just.http.core.Constants.charsets
 import just.http.core.{Body, Request, Status}
 
-import java.net.{InetAddress, InetSocketAddress, URI}
+import java.net.URI
 
 /** These tests use a local server, so that they can set the status, the headers and the body of each response.
   *
@@ -45,28 +44,17 @@ object ResponseSpec extends Properties {
   private def genDownloadMethod: Gen[Request.Method] = Gen.element1(Request.Method.get, Request.Method.post)
 
   /** Run f with the URI of a server that returns the given response for each request. */
-  private def withServer[A](status: Int, headers: List[(String, String)], body: String)(f: URI => A): A = {
-    val server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress, 0), 0)
-    server.createContext(
-      "/",
-      new HttpHandler {
-        override def handle(exchange: HttpExchange): Unit = {
-          val bytes = body.getBytes(charsets.Utf8)
-          headers.foreach { case (name, value) => exchange.getResponseHeaders.add(name, value) }
-          if (bytes.isEmpty || exchange.getRequestMethod === "HEAD") {
-            exchange.sendResponseHeaders(status, -1L)
-          } else {
-            exchange.sendResponseHeaders(status, bytes.length.toLong)
-            exchange.getResponseBody.write(bytes)
-          }
-          exchange.close()
-        }
+  private def withServer[A](status: Int, headers: List[(String, String)], body: String)(f: URI => A): A =
+    TestServer.withServer { exchange =>
+      val bytes = body.getBytes(charsets.Utf8)
+      headers.foreach { case (name, value) => exchange.getResponseHeaders.add(name, value) }
+      if (bytes.isEmpty || exchange.getRequestMethod === "HEAD") {
+        exchange.sendResponseHeaders(status, -1L)
+      } else {
+        exchange.sendResponseHeaders(status, bytes.length.toLong)
+        exchange.getResponseBody.write(bytes)
       }
-    )
-    server.start()
-    try f(URI.create(s"http://${InetAddress.getLoopbackAddress.getHostAddress}:${server.getAddress.getPort.toString}/"))
-    finally server.stop(0)
-  }
+    }(f)
 
   private def requestTo(uri: URI, method: Request.Method): Request =
     Request(uri, method, Request.Headers.empty, Request.Params.empty, Body.empty)

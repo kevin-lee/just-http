@@ -93,7 +93,7 @@ object JdkClientSpec extends Properties {
                 .log("params")
   } yield {
     val jdkClient = JdkClient[IO]
-    val query     = Connection.urlEncodeWithUtf8(params)
+    val query     = params.map(_.value)
     val request   = Request(
       URI.create(s"http://$hostname:8000/get"),
       Request.Method.get,
@@ -158,7 +158,7 @@ object JdkClientSpec extends Properties {
                  .log("params")
   } yield {
     val jdkClient = JdkClient[IO]
-    val query     = Connection.urlEncodeWithUtf8(params)
+    val query     = params.map(_.value)
     val request   = Request(
       URI.create(s"http://$hostname:8000/get"),
       Request.Method.get,

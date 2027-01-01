@@ -7,7 +7,7 @@ import just.http.CrossVersion.JavaConverters._
 import just.http.core.Gens.ListRange
 import just.http.core.{Gens, Request}
 
-import java.net.{HttpURLConnection, URI}
+import java.net.{HttpURLConnection, URI, URLDecoder}
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
@@ -29,7 +29,9 @@ object ConnectionSpec extends Properties {
     example("test buildParams should ignore params without a name", testBuildParamsWithoutName),
     example("test buildParams with empty params", testBuildParamsEmpty),
     property("test uriWithParams", testUriWithParams),
-    example("test uriWithParams with an invalid authority", testUriWithParamsInvalid),
+    example("test uriWithParams should add the params to each form of a URI", testUriWithParamsForms),
+    example("test uriWithParams should return the same URI without params", testUriWithParamsNoParams),
+    property("test uriWithParams should add params that decode to the given values", testUriWithParamsRoundTrip),
     property("test toUrl with an absolute URI", testToUrl),
     property("test toUrl with a relative URI", testToUrlRelative),
     example("test toUrl with an unknown protocol", testToUrlUnknownProtocol),
@@ -162,17 +164,52 @@ object ConnectionSpec extends Properties {
       Right(URI.create(s"https://user@localhost:8443/$path?$query"))
   }
 
-  def testUriWithParamsInvalid: Result =
-    // The decoded authority is [a:b], which is not a valid IPv6 address.
-    Connection.uriWithParams(URI.create("http://%5Ba:b%5D/path"), params(List("a" -> "1"))) match {
-      case Left(HttpError.UriSyntaxError(description, _)) =>
-        description ====
-          """schema: http
-            |authority: [a:b]
-            |path: /path
-            |query: a=1""".stripMargin
-      case actual => unexpected(actual, "Left(UriSyntaxError)")
-    }
+  def testUriWithParamsForms: Result = {
+    val someParams = params(List("k" -> "v w", "" -> "ignored", "e" -> ""))
+    val encoded    = "k=v%20w&e="
+    Result.all(
+      List(
+        ""                                      -> s"?$encoded",
+        "/path"                                 -> s"/path?$encoded",
+        "http://localhost"                      -> s"http://localhost?$encoded",
+        "http://localhost/path"                 -> s"http://localhost/path?$encoded",
+        "http://localhost/path?"                -> s"http://localhost/path?$encoded",
+        "http://localhost/path?q=1"             -> s"http://localhost/path?q=1&$encoded",
+        "http://localhost/path?k=1"             -> s"http://localhost/path?k=1&$encoded",
+        "http://localhost/path?q"               -> s"http://localhost/path?q&$encoded",
+        "http://localhost/path#a?b"             -> s"http://localhost/path?$encoded#a?b",
+        "http://localhost/path?#a"              -> s"http://localhost/path?$encoded#a",
+        "http://localhost/path?q=1/?#"          -> s"http://localhost/path?q=1/?&$encoded#",
+        "https://u:p%40@[::1]:8443/a;b?q=1#c"   -> s"https://u:p%40@[::1]:8443/a;b?q=1&$encoded#c",
+        "http://localhost/%2F%25?%26%3D%25#%25" -> s"http://localhost/%2F%25?%26%3D%25&$encoded#%25",
+        "http://localhost/한글?é=값"               -> s"http://localhost/한글?é=값&$encoded",
+        "http://%5Ba:b%5D/path"                 -> s"http://%5Ba:b%5D/path?$encoded",
+      ).map {
+        case (uri, expected) =>
+          Connection.uriWithParams(URI.create(uri), someParams).map(_.toString) ==== Right(expected)
+      }
+    )
+  }
+
+  def testUriWithParamsNoParams: Result = Result.all(
+    for {
+      uri      <- List(
+                    "",
+                    "http://localhost",
+                    "http://localhost/path",
+                    "http://localhost/path?",
+                    "https://u:p%40@localhost:8443/%2F%25?q=%26%25+1#%23",
+                  )
+      noParams <- List(List.empty[(String, String)], List("" -> "ignored"))
+    } yield Connection.uriWithParams(URI.create(uri), params(noParams)).map(_.toString) ==== Right(uri)
+  )
+
+  def testUriWithParamsRoundTrip: Property =
+    for {
+      pairs <- Gens.genUniqueUnicodeStringPairs(5, 10, ListRange((1, 5))).log("pairs")
+    } yield Connection.uriWithParams(URI.create("http://localhost/path?q=1"), params(pairs)).map { uri =>
+      uri.getRawQuery.split("&").toList.map(_.split("=", 2).toList.map(URLDecoder.decode(_, "UTF-8")))
+    } ==== Right(List("q", "1") :: pairs.map { case (name, value) => List(name, value) })
 
   def testToUrl: Property = for {
     path <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
