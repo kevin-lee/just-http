@@ -32,7 +32,7 @@ jobs:
         SBT_OPTS: ${{ env.GH_JVM_OPTS }}
       run: |
         echo "Run] sbt GitHub release"
-        echo 'sbt clean +test +packagedArtifacts gitHubRelease
+        echo 'sbt clean +test +packagedArtifacts gitHubRelease'
         sbt clean +test +packagedArtifacts gitHubRelease
     - name: sbt Publish
       env:
