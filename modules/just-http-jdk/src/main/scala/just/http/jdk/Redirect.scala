@@ -5,8 +5,11 @@ import just.http.core.Request
 import just.http.jdk.Connection.HttpConnection
 
 import java.net.{HttpURLConnection, MalformedURLException, ProtocolException, URI, URL}
+import java.nio.ByteBuffer
+import java.nio.charset.{CharacterCodingException, Charset, StandardCharsets}
 import java.util.Locale
 import scala.annotation.tailrec
+import scala.util.matching.Regex
 
 /** It follows the redirects of GET and HEAD with the rules of HttpURLConnection, except for the statuses 305 and 308.
   * HttpURLConnection cannot do it, because it sends the non-ASCII characters of a Location as they are
@@ -70,11 +73,15 @@ private[jdk] object Redirect {
   ): Either[HttpError, Option[Sent]] = {
     val httpUrlConnection = sent.connection.httpUrlConnection
     httpUrlConnection.setInstanceFollowRedirects(false)
-    Connection.catchIoException(findRedirectUrl(httpUrlConnection)).flatMap {
-      case None =>
+    findRedirectUrl(uri, httpUrlConnection) match {
+      case Left(error) =>
+        httpUrlConnection.disconnect()
+        error.asLeft
+
+      case Right(None) =>
         none.asRight
 
-      case Some(redirectUrl) =>
+      case Right(Some(redirectUrl)) =>
         httpUrlConnection.disconnect()
         for {
           _          <- Either.cond(requestCount < maxRequests, (), tooManyRedirects(requestCount))
@@ -91,24 +98,72 @@ private[jdk] object Redirect {
   private def tooManyRedirects(requestCount: Int): HttpError =
     HttpError.ioError(new ProtocolException(s"Server redirected too many times (${requestCount.toString})"))
 
-  private def findRedirectUrl(httpUrlConnection: HttpURLConnection): Option[URL] =
+  private def findRedirectUrl(uri: URI, httpUrlConnection: HttpURLConnection): Either[HttpError, Option[URL]] =
+    Connection.catchIoException(findLocation(httpUrlConnection)).flatMap {
+      case None =>
+        none.asRight
+
+      case Some(location) =>
+        val url = httpUrlConnection.getURL
+        for {
+          locationWithAsciiHost <- withAsciiHost(uri, url, location)
+          redirectUrl           <- Connection.catchIoException(resolve(url, locationWithAsciiHost))
+        } yield redirectUrl
+    }
+
+  private def findLocation(httpUrlConnection: HttpURLConnection): Option[String] =
     if (followedStatuses.contains(httpUrlConnection.getResponseCode)) {
-      Option(httpUrlConnection.getHeaderField("Location")).flatMap(resolve(httpUrlConnection.getURL, _))
+      Option(httpUrlConnection.getHeaderField("Location"))
     } else {
       none
     }
 
+  /** HttpURLConnection reads each byte of a header as one character, which is this charset. */
+  private val headerCharset: Charset = StandardCharsets.ISO_8859_1
+
+  /** It is None when the bytes are not valid UTF-8. */
+  private def decodeUtf8(headerText: String): Option[String] =
+    Either
+      .catchOnly[CharacterCodingException](
+        StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(headerText.getBytes(headerCharset))).toString
+      )
+      .toOption
+
+  private val protocolOfUrl: Regex = "^([A-Za-z][A-Za-z0-9+.-]*):".r
+
+  private def hasDifferentProtocol(url: URL, location: String): Boolean =
+    protocolOfUrl.findFirstMatchIn(location).exists(found => !found.group(1).equalsIgnoreCase(url.getProtocol))
+
+  /** It converts a non-ASCII host in the location, which must be in UTF-8, to Punycode.
+    * A location with a different protocol does not change, because it is not followed.
+    */
+  private def withAsciiHost(uri: URI, url: URL, location: String): Either[HttpError, String] =
+    if (hasDifferentProtocol(url, location)) {
+      location.asRight
+    } else {
+      Connection
+        .withAsciiHost(location)(decodeUtf8)
+        .toRight(HttpError.malformedUrl(uri, s"Invalid host in the redirect to ${locationForError(url, location)}"))
+    }
+
+  /** A location that starts with // gets the protocol, because HttpError.render hides the user info only in a URL
+    * with a protocol. A byte that is not valid UTF-8 becomes a replacement character.
+    */
+  private def locationForError(url: URL, location: String): String = {
+    val decoded = new String(location.getBytes(headerCharset), StandardCharsets.UTF_8)
+    if (decoded.startsWith("//")) s"${url.getProtocol}:$decoded" else decoded
+  }
+
   /** It returns None for a URL with a different protocol. It does not use URI, because a Location can have characters
     * that are invalid in a URI, for example a space.
     *
-    * HttpURLConnection reads each byte of a header as one character, which is ISO-8859-1. So this charset encodes
-    * the bytes that the server sent, in UTF-8 or in any other encoding.
+    * The charset of the header encodes the bytes that the server sent, in UTF-8 or in any other encoding.
     *
     * The constructors of URL are deprecated since Java 20, but the alternatives need a valid URI.
     */
   @SuppressWarnings(Array("org.wartremover.warts.JavaNetURLConstructors"))
   private def resolve(url: URL, location: String): Option[URL] = {
-    val encodedLocation = Connection.percentEncodeNonAscii(location, "ISO-8859-1")
+    val encodedLocation = Connection.percentEncodeNonAscii(location, headerCharset.name)
     try {
       Option(new URL(encodedLocation)).filter(_.getProtocol.equalsIgnoreCase(url.getProtocol))
     } catch {
