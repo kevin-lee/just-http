@@ -44,6 +44,8 @@ object RequestSpec extends Properties {
     example("test Request.toString should hide the secrets in each form of a URI", testRequestToStringUriForms),
     example("test Request.toString should not change a URI without secrets", testRequestToStringUriWithoutSecrets),
     example("test Request.toString should show null for a null field", testRequestToStringWithNull),
+    property("test toString should hide the user info and the query of a URI in a header", testUriHeaderToString),
+    example("test Header.toString should not change a URI without secrets", testUriHeaderToStringWithoutSecrets),
   )
 
   private val methodsAndNames: List[(Request.Method, String, String)] = List(
@@ -277,6 +279,7 @@ object RequestSpec extends Properties {
         String.valueOf(Request.Header(theNull -> "value")) ==== "(null,value)",
         String.valueOf(Request.Header("Accept" -> theNull)) ==== "(Accept,null)",
         String.valueOf(Request.Header("Authorization" -> theNull)) ==== "(Authorization,***)",
+        String.valueOf(Request.Header("Referer" -> theNull)) ==== "(Referer,null)",
         String.valueOf(Request.Param(theNull -> theNull)) ==== "(null,***)",
       )
     )
@@ -357,4 +360,32 @@ object RequestSpec extends Properties {
   @SuppressWarnings(Array("org.wartremover.warts.Null"))
   def testRequestToStringWithNull: Result =
     String.valueOf(Request(null, null, null, null, null)) ==== "Request(null,null,null,null,null)"
+
+  def testUriHeaderToString: Property = for {
+    name     <- Gen.element1("Referer", "Location").log("name")
+    caseName <- Gen.element1(name, name.toLowerCase(Locale.ENGLISH), name.toUpperCase(Locale.ENGLISH)).log("caseName")
+    user     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("user")
+    password <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("password")
+    token    <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("token")
+  } yield {
+    val uri      = s"http://$user:$password@localhost/a?token=$token#top"
+    val header   = Request.Header(caseName -> uri)
+    val headers  = Request.Headers(List(header, Request.Header("Accept" -> "text/plain")))
+    val expected = s"($caseName,http://***@localhost/a?***#top)"
+    Result.all(
+      List(
+        String.valueOf(header) ==== expected,
+        String.valueOf(headers) ==== s"Headers(List($expected, (Accept,text/plain)))",
+        String.valueOf(requestTo("/get").copy(headers = headers)) ====
+          s"Request(/get,Get,Headers(List($expected, (Accept,text/plain))),Params(List()),Body(bytes.length=0))",
+        header.value ==== (caseName -> uri),
+      )
+    )
+  }
+
+  def testUriHeaderToStringWithoutSecrets: Result = Result.all(
+    List("http://localhost/a#top", "http://localhost/users/@me", "about:blank", "").map(uri =>
+      String.valueOf(Request.Header("Referer" -> uri)) ==== s"(Referer,$uri)"
+    )
+  )
 }
