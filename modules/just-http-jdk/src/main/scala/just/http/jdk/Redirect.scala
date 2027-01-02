@@ -8,19 +8,22 @@ import java.net.{HttpURLConnection, MalformedURLException, ProtocolException, UR
 import java.util.Locale
 import scala.annotation.tailrec
 
-/** It follows the redirects of GET and HEAD with the rules of HttpURLConnection. HttpURLConnection cannot do it,
-  * because it sends the non-ASCII characters of a Location as they are in the default encoding of Java,
-  * and nothing can change the Location before that.
+/** It follows the redirects of GET and HEAD with the rules of HttpURLConnection, except for the statuses 305 and 308.
+  * HttpURLConnection cannot do it, because it sends the non-ASCII characters of a Location as they are
+  * in the default encoding of Java, and nothing can change the Location before that.
   *
   * @author Kevin Lee
   * @since 2027-01-02
   */
 private[jdk] object Redirect {
 
-  /** HttpURLConnection does not follow 308. It uses the Location of a 305 as a proxy, and sends the credentials to it.
+  /** HttpURLConnection does not follow 308, but RFC 9110 (section 15.4.9) defines it as a redirect, so it is followed here
+    * as a 307 is.
+    *
+    * HttpURLConnection uses the Location of a 305 as a proxy, and sends the credentials to it.
     * RFC 9110 deprecates 305 for security reasons, so a 305 is not followed here.
     */
-  private val followedStatuses: Set[Int] = Set(300, 301, 302, 303, 307)
+  private val followedStatuses: Set[Int] = Set(300, 301, 302, 303, 307, 308)
 
   /** The maximum number of requests, which includes the first one. HttpURLConnection uses the same property. */
   private def maxRequests: Int = Integer.getInteger("http.maxRedirects", 20).intValue
