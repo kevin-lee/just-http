@@ -51,6 +51,7 @@ object ConnectionSpec extends Properties {
     example("test toHttpConnection with an unsupported connection", testToHttpConnectionUnsupported),
     example("test toHttpConnection should return the errors of toUrl and openConnection", testToHttpConnectionErrors),
     example("test toHttpConnection should accept each form of a valid host and port", testToHttpConnectionValidForms),
+    example("test toHttpConnection should not keep the user info in the URL", testToHttpConnectionWithoutUserInfo),
     property("test toHttpConnection with a port that is in range", testToHttpConnectionPortInRange),
     property("test toHttpConnection with a port that is out of range", testToHttpConnectionPortOutOfRange),
     example(
@@ -511,11 +512,39 @@ object ConnectionSpec extends Properties {
       "http://localhost:",
       "http://localhost:0/",
       "https://localhost:65535/",
-      "http://user:password@localhost:8000/",
       "http://127.0.0.1:8000/",
       "http://[::1]:8000/",
       "http://a_b:8000/",
     ).map(uri => withHttpConnection(uri)(_.getURL.toExternalForm ==== uri))
+  )
+
+  /** HttpURLConnection sends the authority of its URL to a proxy, so the URL must not have a user info. */
+  def testToHttpConnectionWithoutUserInfo: Result = Result.all(
+    List(
+      "http://user:password@localhost:8000/"     -> "http://localhost:8000/",
+      "https://user:password@localhost:8443/a"   -> "https://localhost:8443/a",
+      "HTTP://user:password@LOCALHOST/"          -> "http://LOCALHOST/",
+      "http://user@localhost"                    -> "http://localhost",
+      "http://@localhost/"                       -> "http://localhost/",
+      "http://:password@localhost/"              -> "http://localhost/",
+      "http://user:p%40ss@[::1]:8000/a%2Fb"      -> "http://[::1]:8000/a%2Fb",
+      "http://user:password@a_b:8000/"           -> "http://a_b:8000/",
+      "http://한:글@한글.example/"                   -> "http://xn--bj0bj06e.example/",
+      "http://user:password@localhost?q=a@b/c#f" -> "http://localhost?q=a@b/c#f",
+      // The @ is not in the authority.
+      "http://localhost/a@b?c=//d@e#//f@g"       -> "http://localhost/a@b?c=//d@e#//f@g",
+      "http://localhost?q=//a@b"                 -> "http://localhost?q=//a@b",
+    ).map {
+      case (uri, expected) =>
+        withHttpConnection(uri) { connection =>
+          Result.all(
+            List(
+              connection.getURL.toExternalForm ==== expected,
+              Option(connection.getURL.getUserInfo) ==== None,
+            )
+          )
+        }.log(uri)
+    }
   )
 
   def testToHttpConnectionPortInRange: Property =
@@ -558,6 +587,8 @@ object ConnectionSpec extends Properties {
       "http://:8000/",
       "http://user@/",
       "http://user@:8000/",
+      // URL has no host when the authority has more than one @. Without the user info, it has one.
+      "http://a@b@localhost/",
       // It has no host and an invalid port.
       "http://:99999/",
     ).map(assertMalformedUrl(_, "No host"))

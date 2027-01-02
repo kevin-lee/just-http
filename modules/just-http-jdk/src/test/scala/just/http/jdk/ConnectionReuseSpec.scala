@@ -299,24 +299,27 @@ object ConnectionReuseSpec extends Properties {
   }
 
   @SuppressWarnings(Array("org.wartremover.warts.JavaNetURLConstructors", "org.wartremover.warts.Null"))
-  private def otherUrl(disconnectCount: AtomicInteger): URL =
+  private def otherUrl(uri: String, disconnectCount: AtomicInteger): URL =
     new URL(
       null,
-      "http://localhost:1/",
+      uri,
       new URLStreamHandler {
         override def openConnection(url: URL): URLConnection = new OtherConnection(url, disconnectCount)
       }
     )
 
+  // The URL without the user info must keep the URLStreamHandler of the application.
   def testNoSetAuthenticator: Result =
-    renderError(
-      Connection
-        .openHttpConnection(otherUrl(new AtomicInteger(0)))(
-          HttpError.malformedUrl(URI.create("http://localhost:1/"), _)
-        )
-        .flatMap(Response.fromConnectionToResponse)
-        .map(response => bodyToString(response.body))
-    ) ==== Right("abc")
+    Result.all(
+      List("http://localhost:1/", "http://user:password@localhost:1/").map { uri =>
+        (renderError(
+          Connection
+            .openHttpConnection(otherUrl(uri, new AtomicInteger(0)))(HttpError.malformedUrl(URI.create(uri), _))
+            .flatMap(Response.fromConnectionToResponse)
+            .map(response => bodyToString(response.body))
+        ) ==== Right("abc")).log(uri)
+      }
+    )
 
   def testDisconnectAfterHandler: Result = {
     val disconnectCount = new AtomicInteger(0)
