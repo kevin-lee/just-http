@@ -10,6 +10,7 @@ import java.net.{InetAddress, InetSocketAddress, ServerSocket, Socket, SocketExc
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{CountDownLatch, TimeUnit}
+import javax.net.ssl.SSLContext
 import scala.annotation.tailrec
 
 /** @author Kevin Lee
@@ -109,7 +110,24 @@ object TestServer {
     * the client asks the server to close it. The handler gets the request line and the headers.
     */
   def withKeptAliveServer[A](handler: String => KeptAliveResponse)(f: (URI, KeptAliveConnections) => A): A =
-    IoUtil.tryWith(new ServerSocket(0, 50, InetAddress.getLoopbackAddress)) { server =>
+    withKeptAliveSocket("http", new ServerSocket(0, 50, InetAddress.getLoopbackAddress), handler)(f)
+
+  /** The same as withKeptAliveServer, but for https. */
+  def withKeptAliveHttpsServer[A](sslContext: SSLContext)(handler: String => KeptAliveResponse)(
+    f: (URI, KeptAliveConnections) => A
+  ): A =
+    withKeptAliveSocket(
+      "https",
+      sslContext.getServerSocketFactory.createServerSocket(0, 50, InetAddress.getLoopbackAddress),
+      handler
+    )(f)
+
+  private def withKeptAliveSocket[A](
+    scheme: String,
+    serverSocket: => ServerSocket,
+    handler: String => KeptAliveResponse
+  )(f: (URI, KeptAliveConnections) => A): A =
+    IoUtil.tryWith(serverSocket) { server =>
       val connections = new KeptAliveConnections
       startDaemon {
         Iterator
@@ -124,7 +142,7 @@ object TestServer {
           }
       }
       f(
-        URI.create(s"http://${InetAddress.getLoopbackAddress.getHostAddress}:${server.getLocalPort.toString}/"),
+        URI.create(s"$scheme://${InetAddress.getLoopbackAddress.getHostAddress}:${server.getLocalPort.toString}/"),
         connections
       )
     }

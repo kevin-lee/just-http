@@ -193,22 +193,61 @@ object Connection {
     * sent after the body of an earlier response, and Java does not find them.
     *
     * When the application has a default Authenticator, it must stay, because it has the credentials and Java keeps
-    * them for the next requests. Then only the disconnect in Response.fromConnection prevents the use of the same
-    * connection. It has no effect on a response without a body, and another request at the same time can get
-    * the connection before it.
+    * them for the next requests. Then only closeIdleConnection and the disconnect in Response.fromConnection prevent
+    * the use of the same connection. Another request at the same time can get the connection before them.
     *
     * An HttpURLConnection that is not from Java can refuse an Authenticator.
     */
   private def useNewConnection(httpUrlConnection: HttpURLConnection): Unit =
-    if (Option(Authenticator.getDefault).isEmpty) {
+    if (hasDefaultAuthenticator) {
+      ()
+    } else {
       Either
         .catchOnly[UnsupportedOperationException](
           // This Authenticator has no credentials, which is the same as no Authenticator.
           httpUrlConnection.setAuthenticator(new Authenticator {})
         )
         .getOrElse(())
+    }
+
+  private def hasDefaultAuthenticator: Boolean = Option(Authenticator.getDefault).isDefined
+
+  /** Java refuses this host without a name lookup, because it starts as an IPv6 address but is not one. */
+  private val unusableProxy: Proxy = new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("[", 1))
+
+  /** It closes the connection of a response without a body when there is a default Authenticator. Without one, no other
+    * request uses the connection (see useNewConnection).
+    *
+    * Java makes such a connection available again when it gets the response, so HttpURLConnection.disconnect has no
+    * effect on it. But before Java opens a connection to the same server with a different proxy, it closes
+    * the available one that it used last. So this method tries to connect with a proxy that never works, which sends
+    * nothing.
+    *
+    * For a response with a body, it can close an unused connection of other code. Java then opens a new one.
+    *
+    * It never fails, because the response is fine without it. An HttpURLConnection that is not from Java can refuse
+    * a proxy with any exception.
+    */
+  private[jdk] def closeIdleConnection(httpUrlConnection: HttpURLConnection): Unit =
+    if (hasDefaultAuthenticator) {
+      Either
+        .catchNonFatal {
+          val other = httpUrlConnection.getURL.openConnection(unusableProxy)
+          useSameSocketFactory(httpUrlConnection, other)
+          other.connect()
+        }
+        .getOrElse(())
     } else {
       ()
+    }
+
+  /** For https, Java finds only the connections that have the same SSLSocketFactory. */
+  private def useSameSocketFactory(from: URLConnection, to: URLConnection): Unit =
+    (from, to) match {
+      case (httpsFrom: HttpsURLConnection, httpsTo: HttpsURLConnection) =>
+        httpsTo.setSSLSocketFactory(httpsFrom.getSSLSocketFactory)
+      case (_, _) =>
+        ()
     }
 
   /** The scheme of a URL, and then its user info with the at sign. */

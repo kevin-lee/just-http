@@ -75,14 +75,14 @@ private[jdk] object Redirect {
     httpUrlConnection.setInstanceFollowRedirects(false)
     findRedirectUrl(uri, httpUrlConnection) match {
       case Left(error) =>
-        httpUrlConnection.disconnect()
+        disconnect(httpUrlConnection)
         error.asLeft
 
       case Right(None) =>
         none.asRight
 
       case Right(Some(redirectUrl)) =>
-        httpUrlConnection.disconnect()
+        disconnect(httpUrlConnection)
         for {
           _          <- Either.cond(requestCount < maxRequests, (), tooManyRedirects(requestCount))
           connection <- Connection.openHttpConnection(redirectUrl) { reason =>
@@ -93,6 +93,11 @@ private[jdk] object Redirect {
           _       = Connection.setRequestHeaders(connection, headers)
         } yield Sent(connection, headers).some
     }
+  }
+
+  private def disconnect(httpUrlConnection: HttpURLConnection): Unit = {
+    Connection.closeIdleConnection(httpUrlConnection)
+    httpUrlConnection.disconnect()
   }
 
   private def tooManyRedirects(requestCount: Int): HttpError =
