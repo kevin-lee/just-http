@@ -1,7 +1,7 @@
 package just.http.jdk
 
 import cats.syntax.all._
-import just.http.core.Request
+import just.http.core.{Request, UriSecrets}
 import just.http.jdk.Connection.HttpConnection
 
 import java.net.{HttpURLConnection, MalformedURLException, ProtocolException, URI, URL}
@@ -107,7 +107,7 @@ private[jdk] object Redirect {
         val url = httpUrlConnection.getURL
         for {
           locationWithAsciiHost <- withAsciiHost(uri, url, location)
-          redirectUrl           <- Connection.catchIoException(resolve(url, locationWithAsciiHost))
+          redirectUrl           <- resolve(url, locationWithAsciiHost)
         } yield redirectUrl
     }
 
@@ -162,14 +162,24 @@ private[jdk] object Redirect {
     * The constructors of URL are deprecated since Java 20, but the alternatives need a valid URI.
     */
   @SuppressWarnings(Array("org.wartremover.warts.JavaNetURLConstructors"))
-  private def resolve(url: URL, location: String): Option[URL] = {
+  private def resolve(url: URL, location: String): Either[HttpError, Option[URL]] = {
     val encodedLocation = Connection.percentEncodeNonAscii(location, headerCharset.name)
-    try {
-      Option(new URL(encodedLocation)).filter(_.getProtocol.equalsIgnoreCase(url.getProtocol))
-    } catch {
-      case _: MalformedURLException =>
-        new URL(url, encodedLocation).some
-    }
+    Either
+      .catchOnly[MalformedURLException](new URL(encodedLocation))
+      .map(_.some.filter(_.getProtocol.equalsIgnoreCase(url.getProtocol)))
+      .orElse(Either.catchOnly[MalformedURLException](new URL(url, encodedLocation)).map(_.some))
+      .leftMap(invalidLocation(encodedLocation, _))
+  }
+
+  /** The message of Java can have a part of the user info, for example Error at index 0 in: "pass" for
+    * http://user:pass/word@localhost. A user info always has an at sign after it, so the message is shown only for
+    * a location without one. The error does not have the exception of Java, because a stack trace shows its message.
+    */
+  private def invalidLocation(location: String, exception: MalformedURLException): HttpError = {
+    val reason = Option(exception.getMessage)
+      .filterNot(_ => location.contains("@"))
+      .fold("")(message => s": ${UriSecrets.hideInMessage(message, location)}")
+    HttpError.ioError(new MalformedURLException(s"The Location of the redirect is not a valid URL$reason"))
   }
 
   private val credentialHeaderNames: Set[String] = Set("authorization", "cookie", "cookie2")

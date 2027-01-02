@@ -6,7 +6,8 @@ import hedgehog.runner._
 import just.http.core.Constants.charsets
 import just.http.core.{Body, Request}
 
-import java.net.{ProtocolException, URI}
+import java.io.{PrintWriter, StringWriter}
+import java.net.{MalformedURLException, ProtocolException, URI}
 import java.nio.charset.{Charset, StandardCharsets}
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -31,6 +32,9 @@ object RedirectSpec extends Properties {
     example("test the maximum number of redirects from the system property", testMaxRedirectsProperty),
     example("test that a 305 response is returned and its proxy gets no request", testUseProxy),
     example("test a Location that is not a URL", testNotUrl),
+    example("test that the error of an invalid Location hides its user info", testNotUrlWithUserInfo),
+    property("test that the error of an invalid Location has no password", testNotUrlWithPassword),
+    example("test that the error of an invalid Location hides its query", testNotUrlWithQuery),
     example("test a Location with non-ASCII characters in UTF-8", testNonAscii),
     property("test a Location with any Unicode character in UTF-8", testUnicode),
     property("test that a Location with any non-ASCII byte keeps the byte", testAnyByte),
@@ -278,19 +282,90 @@ object RedirectSpec extends Properties {
     }
   }
 
+  private val notUrl: String = "The Location of the redirect is not a valid URL"
+
+  private def stackTraceOf(throwable: Throwable): String = {
+    val writer = new StringWriter()
+    throwable.printStackTrace(new PrintWriter(writer, true))
+    writer.toString
+  }
+
+  /** The assertion gets the error of each way to send a request. */
+  private def assertNotUrl(location: String)(assertion: HttpError => Result): Result =
+    withRedirect(302, _ => location.some) { serverUri =>
+      Result.all(
+        sendAll(serverUri, List.empty).map {
+          case (_, Left(error @ HttpError.IoError(_: MalformedURLException))) =>
+            assertion(error).log(s"Location: $location")
+          case (_, actual) =>
+            Result.failure.log(s"MalformedURLException was expected for $location but got: ${render(actual)}")
+        }
+      )
+    }
+
   def testNotUrl: Result =
     Result.all(
-      List("unknown://localhost/", "http://localhost:port/").map { location =>
-        withRedirect(302, _ => location.some) { serverUri =>
+      List(
+        // The rest of the message for an invalid port depends on the version of Java.
+        "unknown://localhost/"   -> "unknown protocol: unknown",
+        "http://localhost:port/" -> "\"port\"",
+      ).map {
+        case (location, expectedReason) =>
+          assertNotUrl(location) { error =>
+            Result.all(
+              List(
+                Result.diff(error.getMessage, s"IOException: $notUrl: ")(_.startsWith(_)),
+                Result.diff(error.getMessage, expectedReason)(_.endsWith(_)),
+              )
+            )
+          }
+      }
+    )
+
+  def testNotUrlWithUserInfo: Result =
+    Result.all(
+      List(
+        "http://secret:secret/word@localhost/",
+        "http://secret:secret?word@localhost/",
+        "http://secret:secret#word@localhost/",
+        "//secret:secret/word@localhost/",
+        "secret:password@localhost/",
+        "secret:/password@localhost/",
+        "secret:12/password@localhost/",
+        "unknown://secret:secret@localhost/",
+        "jar:unknown://secret:secret@localhost/a.jar!/",
+      ).map { location =>
+        assertNotUrl(location) { error =>
           Result.all(
-            sendAll(serverUri, List.empty).map {
-              case (_, Left(HttpError.IoError(_))) => Result.success
-              case (_, actual) => Result.failure.log(s"IoError was expected for $location but got: ${render(actual)}")
-            }
+            List(
+              HttpError.render(error) ==== s"IOException: $notUrl",
+              error.getMessage ==== s"IOException: $notUrl",
+              Result.diff(stackTraceOf(error), "secret")(!_.contains(_)),
+            )
           )
         }
       }
     )
+
+  def testNotUrlWithPassword: Property =
+    for {
+      password  <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).map(text => s"secret-$text").log("password")
+      delimiter <- Gen.element1("/", "?", "#").log("delimiter")
+      prefix    <- Gen.element1("http://", "//", "http://user:", "//user:").log("prefix")
+    } yield assertNotUrl(s"${prefix}user:$password${delimiter}secret-@localhost/") { error =>
+      Result.diff(stackTraceOf(error), "secret-")(!_.contains(_))
+    }
+
+  /** The message of Java has the nested URL of a jar URL, but not since Java 25. */
+  def testNotUrlWithQuery: Result =
+    assertNotUrl("jar:unknown://localhost/a.jar?token=secret!/") { error =>
+      Result.all(
+        List(
+          Result.diff(error.getMessage, s"IOException: $notUrl: invalid url:")(_.startsWith(_)),
+          Result.diff(stackTraceOf(error), "secret")(!_.contains(_)),
+        )
+      )
+    }
 
   def testNonAscii: Result =
     Result.all(
