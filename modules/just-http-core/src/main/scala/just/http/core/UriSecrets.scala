@@ -3,6 +3,7 @@ package just.http.core
 import cats.syntax.all._
 
 import java.net.URISyntaxException
+import java.util.regex.Pattern
 import scala.util.matching.Regex
 
 /** It shows the user info and the query of a URI as ***, because they can have a password or a token.
@@ -35,6 +36,11 @@ private[http] object UriSecrets {
     * ends at the last at sign before the query in both, to hide too much and not too little.
     */
   private val userInfoBeforeQuery: String = "[^/?#]*@(?:[^?]*@)?"
+
+  /** It is in the place of the message of an exception for a URI for which hasMisplacedUserInfo is true. */
+  val misplacedUserInfoReason: String =
+    "The URL is written wrongly, for example without a scheme or with a character in the user info " +
+      "that is not percent-encoded"
 
   /** It hides the user info of each authority that starts with the given regular expression.
     *
@@ -91,18 +97,40 @@ private[http] object UriSecrets {
   /** A question mark with a space or another question mark after it ends a question. */
   private val queryWithoutAuthority: Regex = "\\?(?![\\s?])[^#]+".r
 
+  /** The host and the port of a URI that has one more at sign before the query, for example ss in
+    * http://user:p@ss/word@localhost. Java reads the end of the password as the host there.
+    */
+  private val hostBeforeLastAtSign: Regex =
+    s"$authorityInText[^/?#]*@(\\[[^\\]/?#]*\\]|[^/?#:@]*)(?::([0-9]+))?[/#][^?]*@".r
+
+  private def hideMisreadHost(message: String, uri: String): String =
+    hostBeforeLastAtSign
+      .findFirstMatchIn(uri)
+      .toList
+      .flatMap(found => List(found.group(2), found.group(3)).filter(Option(_).exists(_.nonEmpty)))
+      .foldLeft(message) { (text, hostOrPort) =>
+        // A part of a longer word is not the host, for example ss in class.
+        s"(?i)(?<![a-z0-9])${Pattern.quote(hostOrPort)}(?![a-z0-9])".r.replaceAllIn(text, "***")
+      }
+
   /** The message can be of any exception, so it can have the given URI, another URL or no URL.
     *
     * The given URI is hidden first, because hideInText cannot find a user info without two slashes before it.
     * A message without two slashes can still have a query, for example no protocol: /put?token=secret
+    *
+    * For a URI such as http://user:p@ss/word@localhost, the host and the port in the message can be a part of the
+    * password, so they are hidden too. When hasMisplacedUserInfo is true, the message can have any other part of the
+    * password, and this cannot find it. Then use misplacedUserInfoReason and not the message.
     */
   def hideInMessage(message: String, uri: String): String = {
-    val withoutUri = message.replace(uri, hide(uri))
-    if (withoutUri.contains("//")) {
-      hideInText(withoutUri)
-    } else {
-      queryWithoutAuthority.replaceAllIn(withoutUri, "?***")
-    }
+    val withoutUri  = message.replace(uri, hide(uri))
+    val withoutUrls =
+      if (withoutUri.contains("//")) {
+        hideInText(withoutUri)
+      } else {
+        queryWithoutAuthority.replaceAllIn(withoutUri, "?***")
+      }
+    hideMisreadHost(withoutUrls, uri)
   }
 
   /** It is true when the URI has a user info that is not in the authority by the rules of RFC 3986. A message of Java

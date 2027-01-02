@@ -12,6 +12,9 @@ import scala.annotation.tailrec
   * without the secrets, and it has the type of the given cause only when that is a URISyntaxException. The cause field
   * of the errors has the given cause.
   *
+  * When the user info of the URI is written wrongly, for example http://user:pass/word@localhost, a fixed text is in the
+  * place of each of these texts, because a message of Java can have a part of the password without the URL.
+  *
   * @author Kevin Lee
   * @since 2022-02-27
   */
