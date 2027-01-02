@@ -40,9 +40,33 @@ object ConnectionReuseSpec extends Properties {
       testCloseWithDefault
     ),
     example("test Http.request should get its own response with a default Authenticator", testRequestWithDefault),
+    example(
+      "test Http.request should get its own response after an empty response with a default Authenticator",
+      testNoBodyWithDefault
+    ),
+    example(
+      "test https requests should get their own response after an empty response with a default Authenticator",
+      testHttpsNoBodyWithDefault
+    ),
+    example(
+      "test Http.request should get its own response after an empty redirect with a default Authenticator",
+      testRedirectNoBodyWithDefault
+    ),
+    example(
+      "test Http.request should get its own response after an empty invalid redirect with a default Authenticator",
+      testInvalidRedirectNoBodyWithDefault
+    ),
+    example(
+      "test Http.download should close the connection of an empty response before the handler",
+      testCloseNoBodyBeforeHandler
+    ),
     example("test Http.request should use the credentials of the default Authenticator", testCredentials),
     example("test Http.request should return a 401 response without a default Authenticator", testUnauthorized),
     example("test toHttpConnection should accept a connection without setAuthenticator", testNoSetAuthenticator),
+    example(
+      "test toHttpConnection should accept a connection of an application with a default Authenticator",
+      testOtherConnectionWithDefault
+    ),
     example("test fromConnection should disconnect after the handler", testDisconnectAfterHandler),
   )
 
@@ -140,6 +164,14 @@ object ConnectionReuseSpec extends Properties {
       (first.leftMap(_.getMessage).swap.toOption, second) ==== ((Some("/first"), Right("/second")))
     }
 
+  /** Only the first response has no body. */
+  private def respondWithNoBodyFirst(status: Int, extra: String)(head: String): KeptAliveResponse =
+    if (pathOf(head) === "/first") {
+      KeptAliveResponse(rawResponse(status, List.empty, ""), extra)
+    } else {
+      respondWithPath(200, extra)(head)
+    }
+
   /** Java can use the connection again at once when a response has no body. */
   def testNoBody: Result =
     Result.all(
@@ -151,13 +183,7 @@ object ConnectionReuseSpec extends Properties {
                               (Request.Method.get, 304),
                               (Request.Method.post, 200),
                             )
-      } yield TestServer.withKeptAliveServer { head =>
-        if (pathOf(head) === "/first") {
-          KeptAliveResponse(rawResponse(status, List.empty, ""), extra)
-        } else {
-          respondWithPath(200, extra)(head)
-        }
-      } { (uri, _) =>
+      } yield TestServer.withKeptAliveServer(respondWithNoBodyFirst(status, extra)) { (uri, _) =>
         val first = request(uri, method, "/first")
         waitForExtra()
         ((first, request(uri, Request.Method.get, "/second")) ==== ((Right((status, "")), Right((200, "/second")))))
@@ -177,12 +203,14 @@ object ConnectionReuseSpec extends Properties {
     }
   }
 
-  def testRedirect: Result =
+  def testRedirect: Result = redirect("moved")
+
+  private def redirect(redirectBody: String): Result =
     Result.all(
       extras.map { extra =>
         TestServer.withKeptAliveServer { head =>
           if (pathOf(head) === "/redirect") {
-            KeptAliveResponse(rawResponse(302, List("Location: /redirected"), "moved"), extra)
+            KeptAliveResponse(rawResponse(302, List("Location: /redirected"), redirectBody), extra)
           } else {
             respondWithPath(200, extra)(head)
           }
@@ -254,6 +282,81 @@ object ConnectionReuseSpec extends Properties {
 
   def testRequestWithDefault: Result = withDefaultAuthenticator(testRequest)
 
+  def testNoBodyWithDefault: Result = withDefaultAuthenticator(testNoBody)
+
+  /** The second request has the same SSLSocketFactory, because Java uses a connection again only then. */
+  def testHttpsNoBodyWithDefault: Result =
+    withDefaultAuthenticator {
+      val sslContext    = TestSsl.createContext()
+      val socketFactory = sslContext.getSocketFactory
+
+      def httpsRequest(uri: URI, method: Request.Method, path: String): Either[String, (Int, String)] =
+        renderError(
+          for {
+            connection <- Connection.toHttpConnection(uri.resolve(path))
+            _ = TestSsl.setSocketFactory(connection, socketFactory)
+            _ = Connection.setMethod(connection, method)
+            response <- Response.fromConnectionToResponse(connection)
+          } yield (response.status.status, bodyToString(response.body))
+        )
+
+      Result.all(
+        extras.map { extra =>
+          TestServer.withKeptAliveHttpsServer(sslContext)(respondWithNoBodyFirst(200, extra)) { (uri, connections) =>
+            val first  = httpsRequest(uri, Request.Method.head, "/first")
+            waitForExtra()
+            val second = httpsRequest(uri, Request.Method.get, "/second")
+            Result
+              .all(
+                List(
+                  (first, second) ==== ((Right((200, "")), Right((200, "/second")))),
+                  connections.requestsOfConnections.map(_.map(pathOf)) ==== List(List("/first"), List("/second")),
+                )
+              )
+              .log(s"The extra bytes: $extra")
+          }
+        }
+      )
+    }
+
+  def testRedirectNoBodyWithDefault: Result = withDefaultAuthenticator(redirect(""))
+
+  def testInvalidRedirectNoBodyWithDefault: Result =
+    withDefaultAuthenticator {
+      Result.all(
+        extras.map { extra =>
+          TestServer.withKeptAliveServer { head =>
+            if (pathOf(head) === "/redirect") {
+              KeptAliveResponse(rawResponse(302, List("Location: unknown://localhost/"), ""), extra)
+            } else {
+              respondWithPath(200, extra)(head)
+            }
+          } { (uri, _) =>
+            val first = request(uri, Request.Method.get, "/redirect")
+            waitForExtra()
+            Result
+              .all(
+                List(
+                  Result.assert(first.isLeft).log("first is not an error"),
+                  request(uri, Request.Method.get, "/second") ==== Right((200, "/second")),
+                )
+              )
+              .log(s"The extra bytes: $extra")
+          }
+        }
+      )
+    }
+
+  /** A handler can take a long time, and another request must not get the connection in that time. */
+  def testCloseNoBodyBeforeHandler: Result =
+    withDefaultAuthenticator {
+      TestServer.withKeptAliveServer(respondWithNoBodyFirst(200, "")) { (uri, connections) =>
+        renderError(
+          Http.download(requestTo(uri, Request.Method.get, "/first"))((_, _, _) => connections.isOneClosedIn(2000L))
+        ) ==== Right(true)
+      }
+    }
+
   private def respondWithAuthentication(head: String): KeptAliveResponse =
     if (head.contains("Authorization: Basic dXNlcjpwYXNzd29yZA==")) {
       respondWithPath(200, "")(head)
@@ -320,6 +423,9 @@ object ConnectionReuseSpec extends Properties {
         ) ==== Right("abc")).log(uri)
       }
     )
+
+  /** Such an application does not have to support a proxy. */
+  def testOtherConnectionWithDefault: Result = withDefaultAuthenticator(testNoSetAuthenticator)
 
   def testDisconnectAfterHandler: Result = {
     val disconnectCount = new AtomicInteger(0)

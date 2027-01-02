@@ -47,7 +47,8 @@ object Response {
     * When the server sends more bytes than the Content-Length, the InputStream ends before the extra bytes.
     *
     * It disconnects the connection after the responseHandler, so that no other request reads the extra bytes as
-    * its response.
+    * its response. It closes the connection of a response without a body before the responseHandler, because
+    * the disconnect has no effect on it.
     */
   def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
@@ -55,6 +56,7 @@ object Response {
     val httpUrlConnection = connection.httpUrlConnection
     for {
       status <- Connection.catchIoException(Status(httpUrlConnection.getResponseCode))
+      _ = Connection.closeIdleConnection(httpUrlConnection)
       body   <- Connection.catchIoException(openBody(httpUrlConnection, status))
       result <- handleBody(httpUrlConnection, body) { input =>
                   val headers =
