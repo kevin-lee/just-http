@@ -117,7 +117,7 @@ object RedirectSpec extends Properties {
     }
 
   def testFollowedStatuses: Result =
-    Result.all(List(300, 301, 302, 303, 307).map(assertRedirected(_, _ => "/other", "/other")))
+    Result.all(List(300, 301, 302, 303, 307, 308).map(assertRedirected(_, _ => "/other", "/other")))
 
   private def assertNotFollowed(status: Int, location: Option[String]): Result =
     withRedirect(status, _ => location) { serverUri =>
@@ -133,7 +133,7 @@ object RedirectSpec extends Properties {
     }
 
   def testOtherStatuses: Result =
-    Result.all(List(304, 306, 308).map(assertNotFollowed(_, Some("/other"))))
+    Result.all(List(304, 306).map(assertNotFollowed(_, Some("/other"))))
 
   def testNoLocation: Result = assertNotFollowed(302, None)
 
