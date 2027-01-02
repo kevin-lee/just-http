@@ -19,6 +19,7 @@ object UriSecretsSpec extends Properties {
     example("test hideInText should not need much time for a long text with many URLs", testLongText),
     example("test hideInMessage should hide the given URI, another URL and a query", testMessage),
     example("test hideInMessage should not change a message without secrets", testMessageWithoutSecrets),
+    example("test hideInMessage should hide the host and the port that can be a part of the password", testMisreadHost),
     example("test hasMisplacedUserInfo", testHasMisplacedUserInfo),
   )
 
@@ -187,6 +188,26 @@ object UriSecretsSpec extends Properties {
         message <- List("", "Connection refused", "What? See user@localhost", "Really??", "Get http://localhost/@me")
         uri     <- List("", "/", "http://user:password@localhost/?token=secret")
       } yield (UriSecrets.hideInMessage(message, uri) ==== message).log(s"message: $message, uri: $uri")
+    )
+
+  def testMisreadHost: Result =
+    Result.all(
+      List(
+        ("ss", "http://user:p@ss/word@localhost/", "***"),
+        ("SS: unknown error", "http://user:p@ss/word@localhost/", "***: unknown error"),
+        ("No class for ssl", "http://user:p@ss/word@localhost/", "No class for ssl"),
+        ("s.s is unknown, sxs is not", "http://user:p@s.s/word@localhost/", "*** is unknown, sxs is not"),
+        ("ss", "http://user:p@ss#word@localhost/", "***"),
+        ("ss:123 or ss or 123 or 1234", "http://user:p@ss:123/word@localhost/", "***:*** or *** or *** or 1234"),
+        ("[::1] is unreachable", "http://user:p@[::1]:80/word@localhost/", "*** is unreachable"),
+        ("Port 80 is closed", "http://user:p@:80/word@localhost/", "Port *** is closed"),
+        ("localhost:80", "http://user:password@localhost:80/", "localhost:80"),
+        ("localhost:80", "http://localhost:80/users/@me", "localhost:80"),
+        ("localhost:80", "http://user:password@localhost:80/?email=user@example.com", "localhost:80"),
+      ).map {
+        case (message, uri, expected) =>
+          (UriSecrets.hideInMessage(message, uri) ==== expected).log(s"message: $message, uri: $uri")
+      }
     )
 
   def testHasMisplacedUserInfo: Result =

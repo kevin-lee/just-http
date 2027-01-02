@@ -98,8 +98,7 @@ object HttpError {
     */
   private def malformedUrlReason(uri: URI, message: String): String =
     if (UriSecrets.hasMisplacedUserInfo(uri.toString)) {
-      "The URL is written wrongly, for example without a scheme or with a character in the user info " +
-        "that is not percent-encoded"
+      UriSecrets.misplacedUserInfoReason
     } else {
       UriSecrets.hideInText(message)
     }

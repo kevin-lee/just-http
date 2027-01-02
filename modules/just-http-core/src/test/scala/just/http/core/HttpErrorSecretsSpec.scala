@@ -5,7 +5,7 @@ import hedgehog._
 import hedgehog.runner._
 
 import java.io.{FileNotFoundException, IOException, PrintWriter, StringWriter}
-import java.net.{MalformedURLException, URI, URISyntaxException}
+import java.net.{MalformedURLException, URI, URISyntaxException, UnknownHostException}
 
 /** @author Kevin Lee
   * @since 2027-01-02
@@ -35,6 +35,18 @@ object HttpErrorSecretsSpec extends Properties {
     example("test a hidden URISyntaxException should keep its cause and suppressed exceptions", testUriSyntaxCause),
     example("test the stack trace should hide the secrets in toString of a cause", testCauseWithToString),
     example("test the cause without a message", testCauseWithoutMessage),
+    example(
+      "test the stack trace should not show a part of a misplaced user info in an exception of Java",
+      testMisplacedUserInfoInJavaException
+    ),
+    property(
+      "test the stack trace should not show a part of a misplaced user info for any cause",
+      testMisplacedUserInfoForAnyCause
+    ),
+    property("test getCause should differ only in the text for a misplaced user info", testCauseForMisplacedUserInfo),
+    example("test getCause should be the given cause without a text for a misplaced user info", testCauseWithoutText),
+    example("test the stack trace should hide toString of a cause for a misplaced user info", testMisplacedInToString),
+    example("test the stack trace should hide the host and the port that are a part of the password", testMisreadHost),
   )
 
   private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
@@ -190,6 +202,10 @@ object HttpErrorSecretsSpec extends Properties {
   private def assertCauseInStackTrace(error: HttpError, expected: String): Result =
     Result.diff(stackTraceOf(error), s"Caused by: $expected${System.lineSeparator}")(_.contains(_))
 
+  private val textForMisplacedUserInfo: String =
+    "The URL is written wrongly, for example without a scheme or with a character in the user info " +
+      "that is not percent-encoded"
+
   private val uriWithSecrets: String = "http://user:password@localhost:8000/status/404?token=secret"
 
   /** Each text is a message of Java for the URI of the request or for a different URL. */
@@ -220,7 +236,7 @@ object HttpErrorSecretsSpec extends Properties {
         (
           "token@localhost/put",
           new MalformedURLException("no protocol: token@localhost/put"),
-          "java.net.MalformedURLException: no protocol: ***@localhost/put",
+          s"java.net.MalformedURLException: $textForMisplacedUserInfo",
         ),
         (
           "//user:password@localhost/put",
@@ -256,6 +272,9 @@ object HttpErrorSecretsSpec extends Properties {
       new IllegalArgumentException(_),
       new RuntimeException(_),
     )
+
+  private def genCauseWithUriSyntax: Gen[String => Exception] =
+    Gen.choice1(genCause, Gen.constant(new URISyntaxException(_, "Illegal character", 1)))
 
   private def genUriWithSecrets: Gen[String] = for {
     password <- genSecret
@@ -435,4 +454,138 @@ object HttpErrorSecretsSpec extends Properties {
       }
     )
   }
+
+  /** It uses the exception of Java, because its message is the reason for the fixed text. */
+  def testMisplacedUserInfoInJavaException: Result =
+    Result.all(
+      List(
+        "http://alice:secret1/word@localhost/put" -> List("MalformedURLException", "NumberFormatException"),
+        "http://alice:secret1#word@localhost/put" -> List("MalformedURLException", "NumberFormatException"),
+        "http://alice:-98765/word@localhost/put"  -> List("MalformedURLException"),
+        "alice:secret1@localhost/put"             -> List("MalformedURLException"),
+      ).map {
+        case (uri, causes) =>
+          val request = requestTo(uri)
+          Either.catchOnly[MalformedURLException](request.uri.toURL) match {
+            case Left(cause) =>
+              Result
+                .all(
+                  errorsWithCause(request, cause).flatMap { error =>
+                    val stackTrace = stackTraceOf(error)
+                    List("alice", "secret1", "98765", "word@").map(Result.diff(stackTrace, _)(!_.contains(_))) ++
+                      causes.map(name => Result.diff(stackTrace, s".$name: $textForMisplacedUserInfo")(_.contains(_)))
+                  }
+                )
+                .log(s"uri: $uri")
+            case Right(url) =>
+              Result.failure.log(s"MalformedURLException was expected but got: ${url.toString}")
+          }
+      }
+    )
+
+  /** Each message is one that Java or another library can make from a part of the URI, and not from the whole URI. */
+  def testMisplacedUserInfoForAnyCause: Property = for {
+    newCause  <- genCauseWithUriSyntax.log("newCause")
+    first     <- genSecret.log("first")
+    delimiter <- Gen.element1("/", "#", "?", ":/").log("delimiter")
+    second    <- genSecret.log("second")
+    message   <- Gen
+                   .element1(
+                     s"""Error at index 0 in: "$first"""",
+                     first,
+                     s"alice:$first",
+                     s"/$second@localhost",
+                     s"port out of range:$first",
+                   )
+                   .log("message")
+  } yield {
+    val nested = newCause(message)
+    val cause  = new IOException(message, nested)
+    cause.addSuppressed(newCause(message))
+    val text   = s"${nested.getClass.getName}: $textForMisplacedUserInfo"
+    Result.all(
+      errorsWithCause(requestTo(s"http://alice:$first$delimiter$second@localhost/put"), cause).flatMap { error =>
+        List(
+          Result.diff(stackTraceOf(error), "secret-")(!_.contains(_)),
+          Result.diff(stackTraceOf(error), "alice")(!_.contains(_)),
+          assertCauseInStackTrace(error, s"java.io.IOException: $textForMisplacedUserInfo"),
+          assertCauseInStackTrace(error, text),
+          Result.diff(stackTraceOf(error), s"Suppressed: $text")(_.contains(_)),
+        )
+      }
+    )
+  }
+
+  def testCauseForMisplacedUserInfo: Property = for {
+    newCause <- genCause.log("newCause")
+    message  <- genSecret.log("message")
+  } yield {
+    val request = requestTo(s"http://user:$message/word@localhost/put")
+    val cause   = newCause(message)
+    Result.all(
+      List(
+        HttpError.decodingError(request, cause) ==== HttpError.DecodingError(request, cause),
+        cause.getMessage ==== message,
+      ) ++ errorsWithCause(request, cause).flatMap { error =>
+        val expected = s"${cause.getClass.getName}: $textForMisplacedUserInfo"
+        List(
+          error.getCause.getMessage ==== expected,
+          error.getCause.toString ==== expected,
+          error.getCause.getStackTrace.toList ==== cause.getStackTrace.toList,
+        )
+      }
+    )
+  }
+
+  def testCauseWithoutText: Result = {
+    val cause = new IOException()
+    Result.all(
+      errorsWithCause(requestTo("http://user:/password@localhost/put"), cause)
+        .map(error => assertSame(error.getCause, cause))
+    )
+  }
+
+  def testMisplacedInToString: Result = {
+    val withToString = new RuntimeException() {
+      override def toString: String = "Failed: alice"
+    }
+    val withMessage  = new RuntimeException("alice") {
+      override def toString: String = getClass.getName
+    }
+    Result.all(
+      List(withToString, withMessage).flatMap { cause =>
+        errorsWithCause(requestTo("http://alice:/password@localhost/put"), cause).flatMap { error =>
+          List(
+            assertCauseInStackTrace(error, s"${cause.getClass.getName}: $textForMisplacedUserInfo"),
+            Result.diff(String.valueOf(error.getCause.getMessage), "alice")(!_.contains(_)),
+          )
+        }
+      }
+    )
+  }
+
+  /** Java reads the text after the first at sign as the host and the port. */
+  def testMisreadHost: Result =
+    Result.all(
+      List(
+        (
+          "http://user:p@ss/word@localhost/put",
+          new UnknownHostException("ss"),
+          "java.net.UnknownHostException: ***",
+        ),
+        (
+          "http://user:p@ss:98765/word@localhost/put",
+          new IllegalArgumentException("port out of range:98765"),
+          "java.lang.IllegalArgumentException: port out of range:***",
+        ),
+        (
+          "http://user:password@localhost/users/@me",
+          new java.net.ConnectException("Connection refused"),
+          "java.net.ConnectException: Connection refused",
+        ),
+      ).flatMap {
+        case (uri, cause, expected) =>
+          errorsWithCause(requestTo(uri), cause).map(assertCauseInStackTrace(_, expected).log(s"uri: $uri"))
+      }
+    )
 }
