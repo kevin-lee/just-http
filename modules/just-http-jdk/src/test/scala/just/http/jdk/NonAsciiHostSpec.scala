@@ -40,7 +40,7 @@ object NonAsciiHostSpec extends Properties {
   private val downloadMethods: List[Request.Method] = List(Request.Method.get, Request.Method.post)
 
   /** The request that the server got is in the headers of the response, so that HEAD can have it too. */
-  private def echoResponse(head: String): Array[Byte] =
+  private[jdk] def echoResponse(head: String): Array[Byte] =
     s"HTTP/1.1 200 Test\r\n${head.linesIterator.filter(_.nonEmpty).map(line => s"X-Got: $line\r\n").mkString}Connection: close\r\nContent-Length: 0\r\n\r\n"
       .getBytes(charsets.Utf8)
 
@@ -59,7 +59,7 @@ object NonAsciiHostSpec extends Properties {
       other.connectFailed(uri, address, error)
   }
 
-  private def withExampleProxy[A](handler: String => Array[Byte])(f: => A): A =
+  private[jdk] def withExampleProxy[A](handler: String => Array[Byte])(f: => A): A =
     TestServer.withRawHandler(handler) { proxyUri =>
       val other = ProxySelector.getDefault
       ProxySelector.setDefault(new ExampleProxySelector(proxyUri, other))
@@ -71,7 +71,7 @@ object NonAsciiHostSpec extends Properties {
     Request(URI.create(uri), method, Request.Headers.empty, Request.Params.empty, Body.empty)
 
   /** Send a request in each way, and return the lines that the server got. */
-  private def sendAll(uri: String): List[(Request.Method, Either[HttpError, List[String]])] =
+  private[jdk] def sendAll(uri: String): List[(Request.Method, Either[HttpError, List[String]])] =
     allMethods.map(method =>
       method -> Http.request(requestTo(uri, method)).map(response => sentLines(response.headers))
     ) ++
@@ -129,7 +129,7 @@ object NonAsciiHostSpec extends Properties {
     }
   }
 
-  private val redirectUri: String = "http://start.example/redirect"
+  private[jdk] val redirectUri: String = "http://start.example/redirect"
 
   /** The server sends, and Java reads, one character for each byte in this charset. */
   private val oneBytePerChar: Charset = StandardCharsets.ISO_8859_1
@@ -140,7 +140,7 @@ object NonAsciiHostSpec extends Properties {
   /** The server redirects each request for /redirect to the location, which has one character for each byte,
     * and returns any other request.
     */
-  private def withRedirect[A](location: String)(f: => A): A =
+  private[jdk] def withRedirect[A](location: String)(f: => A): A =
     withExampleProxy { head =>
       if (head.takeWhile(_ =!= '\r').contains("/redirect ")) {
         s"HTTP/1.1 302 Test\r\nLocation: $location\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
@@ -151,7 +151,7 @@ object NonAsciiHostSpec extends Properties {
     }(f)
 
   /** Send a request in each way that follows a redirect, and return the lines that the server got. */
-  private def followAll(uri: String): List[(Request.Method, Either[HttpError, List[String]])] =
+  private[jdk] def followAll(uri: String): List[(Request.Method, Either[HttpError, List[String]])] =
     List(Request.Method.get, Request.Method.head).map(method =>
       method -> Http.request(requestTo(uri, method)).map(response => sentLines(response.headers))
     ) ++ List(
@@ -159,7 +159,7 @@ object NonAsciiHostSpec extends Properties {
         Http.download(requestTo(uri, Request.Method.get))((_, headers, _) => sentLines(headers))
     )
 
-  private def requestLineAndHost(lines: List[String]): List[String] =
+  private[jdk] def requestLineAndHost(lines: List[String]): List[String] =
     lines.filter(line => line.startsWith("Host: ") || line.endsWith(" HTTP/1.1"))
 
   def testRedirectSameRequest: Result =
@@ -193,13 +193,17 @@ object NonAsciiHostSpec extends Properties {
         }
     )
 
-  // Java sends the user info to a proxy in the request line, so this tests only the host.
   def testRedirectUserInfo: Result =
     withRedirect(utf8("http://é:a@한글.example/path")) {
       Result.all(
         followAll(redirectUri).map {
-          case (_, actual) =>
-            actual.map(_.filter(_.startsWith("Host: "))) ==== Right(List("Host: xn--bj0bj06e.example"))
+          case (method, actual) =>
+            actual.map(requestLineAndHost) ==== Right(
+              List(
+                s"${Request.Method.render(method)} http://xn--bj0bj06e.example/path HTTP/1.1",
+                "Host: xn--bj0bj06e.example"
+              ).sorted
+            )
         }
       )
     }

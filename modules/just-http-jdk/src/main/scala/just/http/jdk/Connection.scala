@@ -179,7 +179,9 @@ object Connection {
       _ <- Either.cond(url.getPort <= MaxPort, (), s"Port out of range: ${url.getPort.toString}")
     } yield ()
 
-  /** An http or https URI without a host or with a port that is out of range is HttpError.MalformedUrl. */
+  /** An http or https URI without a host or with a port that is out of range is HttpError.MalformedUrl.
+    * The URL of the connection does not have the user info of the URI.
+    */
   def toHttpConnection(uri: URI): Either[HttpError, HttpConnection] =
     for {
       validUrl   <- toUrl(uri)
@@ -209,11 +211,33 @@ object Connection {
       ()
     }
 
-  /** The function gets the reason when the host or the port of the url is invalid.
-    * The connection is a new one for each request (see useNewConnection).
+  /** The scheme of a URL, and then its user info with the at sign. */
+  private val schemeAndUserInfo: Regex = "^([^:/?#]+://)[^/?#]*@".r
+
+  /** HttpURLConnection sends the URL with its user info to an HTTP proxy, but a request must not have the user info
+    * (RFC 9110, section 4.2.4). HttpURLConnection does not use the user info as credentials.
+    *
+    * The url is the context of the new one, so that the new one has the same URLStreamHandler.
+    *
+    * The constructors of URL are deprecated since Java 20, but the alternatives need a valid URI, and the Location of
+    * a redirect can be invalid as a URI.
+    */
+  @SuppressWarnings(Array("org.wartremover.warts.JavaNetURLConstructors"))
+  private def withoutUserInfo(url: URL): Either[HttpError, URL] = {
+    val text = url.toExternalForm
+    schemeAndUserInfo.findFirstMatchIn(text).fold(url.asRight[HttpError]) { found =>
+      catchIoException(new URL(url, s"${found.group(1)}${text.drop(found.end)}"))
+    }
+  }
+
+  /** The function gets the reason when the host or the port of the url is invalid. The url is checked with its
+    * user info, because without it an invalid URL such as http://a@b@localhost/ would be a valid one.
+    *
+    * The connection is a new one for each request (see useNewConnection), and its URL has no user info.
     */
   private[jdk] def openHttpConnection(url: URL)(toError: String => HttpError): Either[HttpError, HttpConnection] =
-    openConnection(url)
+    withoutUserInfo(url)
+      .flatMap(openConnection)
       .flatMap {
         case connection: HttpsURLConnection =>
           validateHostAndPort(url).bimap(toError, _ => httpsConnection(connection))
