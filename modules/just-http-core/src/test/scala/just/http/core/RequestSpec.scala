@@ -7,7 +7,6 @@ import hedgehog._
 import hedgehog.runner._
 import just.http.core.Request.ToRequest
 
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream, ObjectInputStream, ObjectOutputStream}
 import java.net.URI
 import java.util.Locale
 
@@ -250,12 +249,6 @@ object RequestSpec extends Properties {
       )
     )
 
-  private def serializeAndDeserialize(value: java.io.Serializable): AnyRef = {
-    val bytes = new ByteArrayOutputStream()
-    IoUtil.tryWith(new ObjectOutputStream(bytes))(_.writeObject(value))
-    IoUtil.tryWith(new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray)))(_.readObject())
-  }
-
   @SuppressWarnings(Array("org.wartremover.warts.Equals"))
   def testHeaderAndParamSerializable: Property = for {
     pair <- Gens.genAlphaNumStringPair(10, 10).log("pair")
@@ -264,8 +257,8 @@ object RequestSpec extends Properties {
     val param  = Request.Param(pair)
     Result.all(
       List(
-        Result.assert(serializeAndDeserialize(header).equals(header)),
-        Result.assert(serializeAndDeserialize(param).equals(param)),
+        Result.assert(SerializationUtil.serializeAndDeserialize(header).equals(header)),
+        Result.assert(SerializationUtil.serializeAndDeserialize(param).equals(param)),
       )
     )
   }

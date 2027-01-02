@@ -29,6 +29,13 @@ object ResponseSpec extends Properties {
     example("test Headers.toString should not change a URI without secrets", testHeadersToStringUriWithoutSecrets),
     example("test Headers.toString with null values", testHeadersToStringNullValues),
     example("test Response.toString should hide the secrets in Location", testResponseToStringWithLocation),
+    property("test Header.toString should show a header without credentials", testHeaderToString),
+    property("test Header.toString should hide the credentials", testHeaderToStringWithCredentials),
+    property("test Header.toString should hide the user info and the query of a URI", testHeaderToStringWithUri),
+    property("test toString of a List of Header should hide the secrets", testHeaderListToString),
+    example("test Header.toString with a null name or null values", testHeaderToStringWithNull),
+    property("test Header equality", testHeaderEquality),
+    property("test that Header is serializable", testHeaderSerializable),
   )
 
   private def genName: Gen[String] = Gen.string(Gen.alpha, Range.linear(1, 10))
@@ -303,5 +310,92 @@ object ResponseSpec extends Properties {
     )
     String.valueOf(response) ====
       "Response(Status(302),Headers(List((Location,List(http://***@localhost/callback?***)))),Body(bytes.length=0))"
+  }
+
+  def testHeaderToString: Property = for {
+    name   <- genName.map(name => s"X-$name").log("name")
+    values <- genValues.log("values")
+  } yield String.valueOf(Response.Header(name -> values)) ==== s"($name,${String.valueOf(values)})"
+
+  def testHeaderToStringWithCredentials: Property = for {
+    name   <- genCredentialHeaderName.log("name")
+    values <- genValues.log("values")
+  } yield {
+    val header = Response.Header(name -> values)
+    Result.all(
+      List(
+        String.valueOf(header) ==== s"($name,***)",
+        header.value ==== (name -> values),
+      )
+    )
+  }
+
+  def testHeaderToStringWithUri: Property = for {
+    name     <- genUriHeaderName.log("name")
+    user     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("user")
+    password <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("password")
+    code     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("code")
+  } yield {
+    val values = List(s"/callback?code=$code", s"http://$user:$password@localhost/callback?code=$code#top")
+    val header = Response.Header(name -> values)
+    Result.all(
+      List(
+        String.valueOf(header) ==== s"($name,List(/callback?***, http://***@localhost/callback?***#top))",
+        header.value ==== (name -> values),
+      )
+    )
+  }
+
+  def testHeaderListToString: Property = for {
+    name   <- genCredentialHeaderName.log("name")
+    values <- genValues.log("values")
+  } yield {
+    val headers = toHeaders(
+      List(
+        name           -> values,
+        "Location"     -> List("http://user:password@localhost/callback?code=secret"),
+        "Content-Type" -> List("text/plain"),
+      )
+    )
+    String.valueOf(headers.headers) ====
+      s"List(($name,***), (Location,List(http://***@localhost/callback?***)), (Content-Type,List(text/plain)))"
+  }
+
+  /** A log of a header must not throw an exception. */
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def testHeaderToStringWithNull: Result = {
+    val theNull: String          = null
+    val nullValues: List[String] = null
+    Result.all(
+      List(
+        String.valueOf(Response.Header(theNull -> List("HTTP/1.1 200 OK"))) ==== "(null,List(HTTP/1.1 200 OK))",
+        String.valueOf(Response.Header("Content-Type" -> nullValues)) ==== "(Content-Type,null)",
+        String.valueOf(Response.Header("Location" -> nullValues)) ==== "(Location,null)",
+        String.valueOf(Response.Header("Location" -> List(theNull))) ==== "(Location,List(null))",
+        String.valueOf(Response.Header("Set-Cookie" -> nullValues)) ==== "(Set-Cookie,***)",
+      )
+    )
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  def testHeaderEquality: Property =
+    for {
+      name   <- genCredentialHeaderName.log("name")
+      values <- genValues.log("values")
+    } yield Result.all(
+      List(
+        Response.Header(name -> values) ==== Response.Header(name -> values),
+        Response.Header(name -> values).## ==== Response.Header(name -> values).##,
+        Result.diff(Response.Header(name -> values), Response.Header(name -> ("another" :: values)))(_ != _),
+      )
+    )
+
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  def testHeaderSerializable: Property = for {
+    name   <- genName.log("name")
+    values <- genValues.log("values")
+  } yield {
+    val header = Response.Header(name -> values)
+    Result.assert(SerializationUtil.serializeAndDeserialize(header).equals(header))
   }
 }
