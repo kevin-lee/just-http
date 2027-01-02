@@ -11,19 +11,10 @@ final case class Response(status: Status, headers: Response.Headers, body: Body)
 
 object Response extends ResponseCompat {
 
-  final case class Headers(headers: List[Header]) extends AnyVal {
-
-    /** It hides the values of the headers that hold credentials, for example Set-Cookie, and the secrets of the URI in
-      * Location. See HeaderSecrets.
-      */
-    override def toString: String = s"Headers(${Headers.hideSecrets(headers).toString})"
-  }
+  final case class Headers(headers: List[Header]) extends AnyVal
 
   object Headers {
     def empty: Headers = Headers(List.empty)
-
-    private def hideSecrets(headers: List[Header]): List[(String, String)] =
-      headers.map { case Header(name, values) => (name, HeaderSecrets.hideAll(name, values)) }
 
     def find(name: String, headers: Headers): Option[List[String]] =
       headers
