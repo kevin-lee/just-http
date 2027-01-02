@@ -66,18 +66,11 @@ object Request extends RequestCompat {
     implicit val methodShow: Show[Method] = Show.fromToString
   }
 
-  final case class Headers(headers: List[Header]) {
-
-    /** It hides the values of the headers that hold credentials. See HeaderSecrets. */
-    override def toString: String = s"Headers(${Headers.hideCredentials(headers).toString})"
-  }
+  final case class Headers(headers: List[Header])
 
   object Headers {
 
     def empty: Headers = Headers(List.empty)
-
-    private def hideCredentials(headers: List[Header]): List[(String, String)] =
-      headers.map { case Header(name, value) => (name, HeaderSecrets.hide(name, value)) }
 
     implicit class HeadersOps(private val headers: Headers) extends AnyVal {
 
@@ -89,16 +82,9 @@ object Request extends RequestCompat {
     }
   }
 
-  final case class Params(params: List[Param]) {
-
-    /** It shows only the names, because the value of any param can be a secret. */
-    override def toString: String = s"Params(${Params.hideValues(params).toString})"
-  }
+  final case class Params(params: List[Param])
   object Params {
     def empty: Params = Params(List.empty)
-
-    private def hideValues(params: List[Param]): List[(String, String)] =
-      params.map { case Param(name, _) => (name, HeaderSecrets.hiddenValue) }
 
     implicit final class ParamsOps(private val params: Params) extends AnyVal {
       def +:(param: Param): Params = params.copy(param +: params.params)
