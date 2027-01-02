@@ -40,6 +40,7 @@ object ConnectionSpec extends Properties {
     example("test toUrl with each form of an invalid non-ASCII host", testToUrlInvalidHostForms),
     property("test toUrl should never move a part of the host to another part of the URL", testToUrlAnyHost)
       .withTests(1000),
+    example("test toUrl with each character that ends or splits the host", testToUrlHostDelimiters),
     example("test toUrl should not change the URI in the error", testToUrlNonAsciiErrors),
     property("test toUrl should encode any Unicode character so that it decodes to itself", testToUrlUnicode),
     example("test toUrl with an unknown protocol", testToUrlUnknownProtocol),
@@ -341,6 +342,11 @@ object ConnectionSpec extends Properties {
     }
   )
 
+  /** The characters that end the host (/ ? #) or split the authority (: @), so the text next to them is correctly not
+    * in the host. testToUrlHostDelimiters has them.
+    */
+  private def isHostDelimiter(char: Char): Boolean = "/?#:@".exists(_ === char)
+
   def testToUrlAnyHost: Property =
     for {
       host <-
@@ -348,7 +354,7 @@ object ConnectionSpec extends Properties {
           .string(
             Gen.frequency1(
               3 -> Gen.elementUnsafe("aB1.-_한é\u00df\u3002\u200b\uff0f\uff20\uff1a\uff1f\uff03\uff05\u2100".toList),
-              1 -> Gen.unicode
+              1 -> Gen.unicode.filter(!isHostDelimiter(_))
             ),
             Range.linear(1, 10)
           )
@@ -371,6 +377,25 @@ object ConnectionSpec extends Properties {
           unexpected(actual, "Right(URL) or Left(MalformedUrl)")
       }
     }
+
+  def testToUrlHostDelimiters: Result = {
+    val invalidPortUri = URI.create("http://a:한:80/path")
+    Result.all(
+      List(
+        assertUrl("http://a/한:80/path", "http://a/%ED%95%9C:80/path"),
+        assertUrl("http://a?한:80/path", "http://a?%ED%95%9C:80/path"),
+        assertUrl("http://a#한:80/path", "http://a#%ED%95%9C:80/path"),
+        assertUrl("http://a@한:80/path", "http://a@xn--6q8b:80/path"),
+        // The text after the first colon is the port. The reason is the text from Java.
+        Connection.toUrl(invalidPortUri) match {
+          case Left(HttpError.MalformedUrl(uri, _)) =>
+            uri ==== invalidPortUri
+          case actual @ (Left(_) | Right(_)) =>
+            unexpected(actual, "Left(MalformedUrl)")
+        },
+      )
+    )
+  }
 
   def testToUrlNonAsciiErrors: Result = {
     val relativeUri = URI.create("/한글?é=값")
