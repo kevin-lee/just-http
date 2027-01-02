@@ -7,6 +7,7 @@ import hedgehog._
 import hedgehog.runner._
 import just.http.core.Request.ToRequest
 
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, ObjectInputStream, ObjectOutputStream}
 import java.net.URI
 import java.util.Locale
 
@@ -30,6 +31,14 @@ object RequestSpec extends Properties {
     property("test Headers.toString should hide the credentials", testHeadersToStringWithCredentials),
     property("test Params.toString should show only the names", testParamsToString),
     example("test toString of Headers.empty and Params.empty", testEmptyToString),
+    property("test Header.toString should show a header without credentials", testHeaderToString),
+    property("test Header.toString should hide the credentials", testHeaderToStringWithCredentials),
+    property("test Header.toString should hide the credentials from Auth.toHeader", testAuthHeaderToString),
+    property("test Param.toString should show only the name", testParamToString),
+    property("test toString of a List of Header and Param should hide the secrets", testListToString),
+    property("test Header and Param equality", testHeaderAndParamEquality),
+    property("test that Header and Param are serializable", testHeaderAndParamSerializable),
+    example("test toString of Header and Param with a null name or value", testHeaderAndParamToStringWithNull),
     property("test Request.toString should hide the credentials and the params", testRequestToString),
     property("test Request.toString should hide the user info and the query", testRequestToStringSecrets),
     example("test Request.toString should hide the secrets in each form of a URI", testRequestToStringUriForms),
@@ -173,6 +182,105 @@ object RequestSpec extends Properties {
       String.valueOf(Request.Params.empty) ==== "Params(List())",
     )
   )
+
+  def testHeaderToString: Property = for {
+    pair <- Gens.genAlphaNumStringPair(10, 10).log("pair")
+  } yield String.valueOf(Request.Header(pair)) ==== String.valueOf(pair)
+
+  def testHeaderToStringWithCredentials: Property = for {
+    name  <- genCredentialHeaderName.log("name")
+    value <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("value")
+  } yield {
+    val header = Request.Header(name -> value)
+    Result.all(
+      List(
+        String.valueOf(header) ==== s"($name,***)",
+        header.value ==== (name -> value),
+      )
+    )
+  }
+
+  def testAuthHeaderToString: Property = for {
+    username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
+    password <- Gen.string(Gen.alphaNum, Range.linear(6, 26)).log("password")
+  } yield String.valueOf(Auth.toHeader(Auth.toBasic(username, password))) ==== "(Authorization,***)"
+
+  def testParamToString: Property = for {
+    pair <- Gens.genAlphaNumStringPair(10, 10).log("pair")
+  } yield {
+    val (name, _) = pair
+    val param     = Request.Param(pair)
+    Result.all(
+      List(
+        String.valueOf(param) ==== s"($name,***)",
+        param.value ==== pair,
+      )
+    )
+  }
+
+  def testListToString: Property = for {
+    name  <- genCredentialHeaderName.log("name")
+    value <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("value")
+  } yield {
+    val headers = Request.Headers(List(Request.Header(name -> value), Request.Header("Accept" -> "text/plain")))
+    val params  = Request.Params(List(Request.Param("token" -> value)))
+    Result.all(
+      List(
+        String.valueOf(headers.headers) ==== s"List(($name,***), (Accept,text/plain))",
+        String.valueOf(params.params) ==== "List((token,***))",
+      )
+    )
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  def testHeaderAndParamEquality: Property =
+    for {
+      name  <- genCredentialHeaderName.log("name")
+      value <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("value")
+    } yield Result.all(
+      List(
+        Request.Header(name -> value) ==== Request.Header(name -> value),
+        Request.Header(name -> value).## ==== Request.Header(name -> value).##,
+        Result.diff(Request.Header(name -> value), Request.Header(name -> s"$value!"))(_ != _),
+        Request.Param(name -> value) ==== Request.Param(name -> value),
+        Request.Param(name -> value).## ==== Request.Param(name -> value).##,
+        Result.diff(Request.Param(name -> value), Request.Param(name -> s"$value!"))(_ != _),
+      )
+    )
+
+  private def serializeAndDeserialize(value: java.io.Serializable): AnyRef = {
+    val bytes = new ByteArrayOutputStream()
+    IoUtil.tryWith(new ObjectOutputStream(bytes))(_.writeObject(value))
+    IoUtil.tryWith(new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray)))(_.readObject())
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Equals"))
+  def testHeaderAndParamSerializable: Property = for {
+    pair <- Gens.genAlphaNumStringPair(10, 10).log("pair")
+  } yield {
+    val header = Request.Header(pair)
+    val param  = Request.Param(pair)
+    Result.all(
+      List(
+        Result.assert(serializeAndDeserialize(header).equals(header)),
+        Result.assert(serializeAndDeserialize(param).equals(param)),
+      )
+    )
+  }
+
+  /** A log of a header or a param must not throw an exception. */
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def testHeaderAndParamToStringWithNull: Result = {
+    val theNull: String = null
+    Result.all(
+      List(
+        String.valueOf(Request.Header(theNull -> "value")) ==== "(null,value)",
+        String.valueOf(Request.Header("Accept" -> theNull)) ==== "(Accept,null)",
+        String.valueOf(Request.Header("Authorization" -> theNull)) ==== "(Authorization,***)",
+        String.valueOf(Request.Param(theNull -> theNull)) ==== "(null,***)",
+      )
+    )
+  }
 
   def testRequestToString: Property = for {
     username <- Gen.string(Gen.alphaNum, Range.linear(5, 10)).log("username")
