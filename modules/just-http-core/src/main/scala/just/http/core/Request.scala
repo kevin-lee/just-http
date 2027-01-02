@@ -8,7 +8,24 @@ import java.net.URI
 /** @author Kevin Lee
   * @since 2022-02-27
   */
-final case class Request(uri: URI, method: Request.Method, headers: Request.Headers, params: Request.Params, body: Body)
+final case class Request(
+  uri: URI,
+  method: Request.Method,
+  headers: Request.Headers,
+  params: Request.Params,
+  body: Body
+) {
+
+  /** It shows the user info and the query of the URI as ***, because they can have a password or a token. */
+  override def toString: String =
+    List(
+      UriSecrets.hide(String.valueOf(uri)),
+      String.valueOf(method),
+      String.valueOf(headers),
+      String.valueOf(params),
+      String.valueOf(body),
+    ).mkString("Request(", ",", ")")
+}
 
 object Request extends RequestCompat {
   trait ToRequest[A] {

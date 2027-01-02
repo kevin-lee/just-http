@@ -31,6 +31,10 @@ object RequestSpec extends Properties {
     property("test Params.toString should show only the names", testParamsToString),
     example("test toString of Headers.empty and Params.empty", testEmptyToString),
     property("test Request.toString should hide the credentials and the params", testRequestToString),
+    property("test Request.toString should hide the user info and the query", testRequestToStringSecrets),
+    example("test Request.toString should hide the secrets in each form of a URI", testRequestToStringUriForms),
+    example("test Request.toString should not change a URI without secrets", testRequestToStringUriWithoutSecrets),
+    example("test Request.toString should show null for a null field", testRequestToStringWithNull),
   )
 
   private val methodsAndNames: List[(Request.Method, String, String)] = List(
@@ -188,4 +192,61 @@ object RequestSpec extends Properties {
       "Request(http://localhost:8000/get,Get,Headers(List((Authorization,***), (Accept,application/json)))," +
       "Params(List((token,***))),Body(bytes.length=0))"
   }
+
+  private def requestTo(uri: String): Request =
+    Request(URI.create(uri), Request.Method.get, Request.Headers.empty, Request.Params.empty, Body.empty)
+
+  private def assertRequestToString(uri: String, expected: String): Result = {
+    val request = requestTo(uri)
+    val shown   = s"Request($expected,Get,Headers(List()),Params(List()),Body(bytes.length=0))"
+    Result
+      .all(
+        List(
+          String.valueOf(request) ==== shown,
+          request.uri.toString ==== uri,
+        )
+      )
+      .log(s"uri: $uri")
+  }
+
+  def testRequestToStringSecrets: Property = for {
+    user     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("user")
+    password <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("password")
+    token    <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("token")
+    path     <- Gen.string(Gen.alphaNum, Range.linear(0, 20)).log("path")
+  } yield {
+    val uri = s"http://$user:$password@localhost:8000/$path?token=$token#top"
+    assertRequestToString(uri, s"http://***@localhost:8000/$path?***#top")
+  }
+
+  def testRequestToStringUriForms: Result = Result.all(
+    List(
+      "http://user:password@localhost:8000/get?token=secret" -> "http://***@localhost:8000/get?***",
+      "http://user:password@localhost:8000/get"              -> "http://***@localhost:8000/get",
+      "http://localhost:8000/get?token=secret"               -> "http://localhost:8000/get?***",
+      "http://token@localhost/"                              -> "http://***@localhost/",
+      "http://user:password@[::1]:8000/"                     -> "http://***@[::1]:8000/",
+      "/get?token=secret"                                    -> "/get?***",
+      "user:password@localhost:8000/get"                     -> "***@localhost:8000/get",
+      "http://user:pass/word@localhost:8000/get"             -> "http://***@localhost:8000/get",
+    ).map { case (uri, expected) => assertRequestToString(uri, expected) }
+  )
+
+  def testRequestToStringUriWithoutSecrets: Result = Result.all(
+    List(
+      "http://localhost:8000/get",
+      "http://localhost/users/@me",
+      "http://localhost/get?",
+      "http://localhost/get#top",
+      "http://한글.example/값",
+      "mailto:user@localhost",
+      "/get",
+      "",
+    ).map(uri => assertRequestToString(uri, uri))
+  )
+
+  /** A log of a Request must not throw an exception. */
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def testRequestToStringWithNull: Result =
+    String.valueOf(Request(null, null, null, null, null)) ==== "Request(null,null,null,null,null)"
 }
