@@ -1,5 +1,6 @@
 package just.http.core
 
+import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
 
@@ -15,6 +16,9 @@ object UriSecretsSpec extends Properties {
     example("test hide should not change a URI without a user info and a query", testUriWithoutSecrets),
     property("test hide should not change an at sign after a valid host and port", testAtSignAfterHostAndPort),
     example("test hideInText should hide a misplaced user info of a URL inside the text", testText),
+    example("test hideInText should not need much time for a long text with many URLs", testLongText),
+    example("test hideInMessage should hide the given URI, another URL and a query", testMessage),
+    example("test hideInMessage should not change a message without secrets", testMessageWithoutSecrets),
     example("test hasMisplacedUserInfo", testHasMisplacedUserInfo),
   )
 
@@ -137,6 +141,52 @@ object UriSecretsSpec extends Properties {
         "invalid url: foo://user:pass#word@localhost/a" -> "invalid url: foo://***@localhost/a",
         "No user@localhost"                             -> "No user@localhost",
       )
+    )
+
+  /** Each text needs about a minute when the time is not proportional to the length of the text. */
+  def testLongText: Result = {
+    val urls = "http://localhost " * 50000
+    Result.all(
+      List(
+        urls                     -> urls,
+        s"user@localhost $urls"  -> s"user@localhost $urls",
+        s"${urls}user@localhost" -> "http://***@localhost",
+      ).map {
+        case (text, expected) =>
+          val start   = System.nanoTime()
+          val actual  = UriSecrets.hideInText(text)
+          val seconds = (System.nanoTime() - start) / 1000000000L
+          Result.all(
+            List(
+              Result.assert(actual === expected).log(s"The result for ${text.take(40)} is wrong"),
+              Result.diff(seconds, 10L)(_ < _),
+            )
+          )
+      }
+    )
+  }
+
+  def testMessage: Result =
+    Result.all(
+      List(
+        ("no protocol: token@localhost/put", "token@localhost/put", "no protocol: ***@localhost/put"),
+        ("http://user:password@localhost/a (Not found)", "", "http://***@localhost/a (Not found)"),
+        ("URL: http://localhost/?token=secret", "http://localhost/", "URL: http://localhost/?***"),
+        ("URL: http://localhost/? token=secret", "http://localhost/", "URL: http://localhost/?***"),
+        ("no protocol: /put?token=secret", "/get", "no protocol: /put?***"),
+        ("no protocol: /put??token=secret#top", "/get", "no protocol: /put??***#top"),
+      ).map {
+        case (message, uri, expected) =>
+          (UriSecrets.hideInMessage(message, uri) ==== expected).log(s"message: $message")
+      }
+    )
+
+  def testMessageWithoutSecrets: Result =
+    Result.all(
+      for {
+        message <- List("", "Connection refused", "What? See user@localhost", "Really??", "Get http://localhost/@me")
+        uri     <- List("", "/", "http://user:password@localhost/?token=secret")
+      } yield (UriSecrets.hideInMessage(message, uri) ==== message).log(s"message: $message, uri: $uri")
     )
 
   def testHasMisplacedUserInfo: Result =

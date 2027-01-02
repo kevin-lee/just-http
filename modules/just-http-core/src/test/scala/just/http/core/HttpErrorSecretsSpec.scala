@@ -4,8 +4,8 @@ import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
 
-import java.io.{PrintWriter, StringWriter}
-import java.net.{URI, URISyntaxException}
+import java.io.{FileNotFoundException, IOException, PrintWriter, StringWriter}
+import java.net.{MalformedURLException, URI, URISyntaxException}
 
 /** @author Kevin Lee
   * @since 2027-01-02
@@ -21,6 +21,20 @@ object HttpErrorSecretsSpec extends Properties {
     property("test the fields should keep the given request and cause", testFields),
     property("test getCause should differ from the given URISyntaxException only in the secrets", testHiddenCause),
     property("test getCause should be the given URISyntaxException when it has no secrets", testCauseWithoutSecrets),
+    example("test the stack trace should hide the URL in the message of each cause", testMessagesOfCauses),
+    property("test the stack trace should have no secrets for a cause of any type", testNoSecretsForAnyCause),
+    property("test getCause should differ from the given cause only in the secrets", testHiddenCauseOfAnyType),
+    property("test getCause should be the given cause when no message has secrets", testAnyCauseWithoutSecrets),
+    property("test the stack trace should hide the secrets at any depth of the causes", testNestedCauses),
+    example(
+      "test getCause should keep the exceptions without secrets below a cause with secrets",
+      testCleanNestedCause
+    ),
+    example("test the stack trace should hide the secrets in the suppressed exceptions", testSuppressed),
+    example("test the stack trace should hide the secrets when the causes are a cycle", testCyclicCauses),
+    example("test a hidden URISyntaxException should keep its cause and suppressed exceptions", testUriSyntaxCause),
+    example("test the stack trace should hide the secrets in toString of a cause", testCauseWithToString),
+    example("test the cause without a message", testCauseWithoutMessage),
   )
 
   private def genText: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20))
@@ -169,6 +183,256 @@ object HttpErrorSecretsSpec extends Properties {
     val cause = syntaxError(uri)
     Result.all(
       errorsWithCause(requestTo(uri), cause).map(error => Option(error.getCause) ==== Some(cause))
+    )
+  }
+
+  /** It gets the message of the cause as it is in the stack trace, which also has the class of the cause. */
+  private def assertCauseInStackTrace(error: HttpError, expected: String): Result =
+    Result.diff(stackTraceOf(error), s"Caused by: $expected${System.lineSeparator}")(_.contains(_))
+
+  private val uriWithSecrets: String = "http://user:password@localhost:8000/status/404?token=secret"
+
+  /** Each text is a message of Java for the URI of the request or for a different URL. */
+  def testMessagesOfCauses: Result =
+    Result.all(
+      List(
+        (
+          uriWithSecrets,
+          new FileNotFoundException(uriWithSecrets),
+          "java.io.FileNotFoundException: http://***@localhost:8000/status/404?***",
+        ),
+        (
+          uriWithSecrets,
+          new IOException(s"Server returned HTTP response code: 500 for URL: $uriWithSecrets"),
+          "java.io.IOException: Server returned HTTP response code: 500 for URL: " +
+            "http://***@localhost:8000/status/404?***",
+        ),
+        (
+          "jar:foo://user:password@localhost/a.jar!/",
+          new MalformedURLException("invalid url: foo://user:password@localhost/a.jar!/"),
+          "java.net.MalformedURLException: invalid url: foo://***@localhost/a.jar!/",
+        ),
+        (
+          "http://localhost/",
+          new FileNotFoundException("http://user:password@example.com/redirected"),
+          "java.io.FileNotFoundException: http://***@example.com/redirected",
+        ),
+        (
+          "token@localhost/put",
+          new MalformedURLException("no protocol: token@localhost/put"),
+          "java.net.MalformedURLException: no protocol: ***@localhost/put",
+        ),
+        (
+          "//user:password@localhost/put",
+          new MalformedURLException("no protocol: //user:password@localhost/put"),
+          "java.net.MalformedURLException: no protocol: //***@localhost/put",
+        ),
+        (
+          "http://localhost/",
+          new IOException("//user:password@localhost/put"),
+          "java.io.IOException: //***@localhost/put",
+        ),
+        (
+          "http://localhost/",
+          new MalformedURLException("no protocol: /put?token=secret"),
+          "java.net.MalformedURLException: no protocol: /put?***",
+        ),
+        (
+          "http://localhost/",
+          new IOException("Cannot read http://localhost/put? token=secret"),
+          "java.io.IOException: Cannot read http://localhost/put?***",
+        ),
+      ).flatMap {
+        case (uri, cause, expected) =>
+          errorsWithCause(requestTo(uri), cause).map(assertCauseInStackTrace(_, expected).log(s"uri: $uri"))
+      }
+    )
+
+  private def genCause: Gen[String => Exception] =
+    Gen.element1(
+      new FileNotFoundException(_),
+      new IOException(_),
+      new MalformedURLException(_),
+      new IllegalArgumentException(_),
+      new RuntimeException(_),
+    )
+
+  private def genUriWithSecrets: Gen[String] = for {
+    password <- genSecret
+    token    <- genSecret
+  } yield s"http://user:$password@localhost:8000/put?token=$token"
+
+  def testNoSecretsForAnyCause: Property = for {
+    newCause <- genCause.log("newCause")
+    prefix   <- Gen.element1("", "invalid url: ", "Server returned HTTP response code: 500 for URL: ").log("prefix")
+    uri      <- genUriWithSecrets.log("uri")
+  } yield {
+    val cause = newCause(s"$prefix$uri")
+    Result.all(
+      errorsWithCause(requestTo(uri), cause).flatMap { error =>
+        List(
+          Result.diff(stackTraceOf(error), "secret-")(!_.contains(_)),
+          assertCauseInStackTrace(error, s"${cause.getClass.getName}: ${prefix}http://***@localhost:8000/put?***"),
+        )
+      }
+    )
+  }
+
+  def testHiddenCauseOfAnyType: Property = for {
+    newCause <- genCause.log("newCause")
+    uri      <- genUriWithSecrets.log("uri")
+  } yield {
+    val request = requestTo(uri)
+    val cause   = newCause(uri)
+    Result.all(
+      List(
+        HttpError.decodingError(request, cause) ==== HttpError.DecodingError(request, cause),
+        cause.getMessage ==== uri,
+      ) ++ errorsWithCause(request, cause).flatMap { error =>
+        val expected = s"${cause.getClass.getName}: http://***@localhost:8000/put?***"
+        List(
+          error.getCause.getMessage ==== expected,
+          error.getCause.toString ==== expected,
+          error.getCause.getStackTrace.toList ==== cause.getStackTrace.toList,
+          Option(error.getCause.getCause) ==== None,
+        )
+      }
+    )
+  }
+
+  /** Two exceptions are equal only when they are the same object. */
+  private def assertSame(actual: Throwable, expected: Throwable): Result =
+    Option(actual) ==== Some(expected)
+
+  def testAnyCauseWithoutSecrets: Property = for {
+    newCause <- genCause.log("newCause")
+    message  <- Gen
+                  .element1(
+                    "http://localhost:8000/put",
+                    "http://localhost/users/@me",
+                    "Connection refused",
+                    "What happened? See the log of user@localhost",
+                    "Is it down?",
+                    "",
+                  )
+                  .log("message")
+    uri      <- Gen.element1("", "/", "http://user:password@localhost:8000/put?token=secret").log("uri")
+  } yield {
+    val nested = newCause(message)
+    val cause  = new RuntimeException("test", nested)
+    nested.addSuppressed(newCause(message))
+    Result.all(errorsWithCause(requestTo(uri), cause).map(error => assertSame(error.getCause, cause)))
+  }
+
+  def testNestedCauses: Property = for {
+    depth <- Gen.int(Range.linear(1, 10)).log("depth")
+    uri   <- genUriWithSecrets.log("uri")
+  } yield {
+    val innermost = new IllegalArgumentException(s"Illegal character at index 7: $uri", syntaxError(uri))
+    val cause     =
+      List.fill(depth)("nested").foldLeft[Exception](innermost)((inner, message) => new Exception(message, inner))
+    Result.all(
+      errorsWithCause(requestTo(uri), cause).flatMap { error =>
+        List(
+          Result.diff(stackTraceOf(error), "secret-")(!_.contains(_)),
+          assertCauseInStackTrace(error, "java.lang.Exception: nested"),
+          assertCauseInStackTrace(
+            error,
+            "java.lang.IllegalArgumentException: Illegal character at index 7: http://***@localhost:8000/put?***"
+          ),
+          assertCauseInStackTrace(
+            error,
+            "java.net.URISyntaxException: Illegal character at index 7: http://***@localhost:8000/put?***"
+          ),
+        )
+      }
+    )
+  }
+
+  def testCleanNestedCause: Result = {
+    val nested     = new java.net.ConnectException("refused")
+    val suppressed = new IOException("closed")
+    val cause      = new IOException(uriWithSecrets, nested)
+    cause.addSuppressed(suppressed)
+    Result.all(
+      errorsWithCause(requestTo(uriWithSecrets), cause).flatMap { error =>
+        assertSame(error.getCause.getCause, nested) ::
+          (error.getCause.getSuppressed.length ==== 1) ::
+          error.getCause.getSuppressed.toList.map(assertSame(_, suppressed))
+      }
+    )
+  }
+
+  def testSuppressed: Result = {
+    val cause = new IOException("test")
+    cause.addSuppressed(new FileNotFoundException(uriWithSecrets))
+    Result.all(
+      errorsWithCause(requestTo(uriWithSecrets), cause).flatMap { error =>
+        val stackTrace = stackTraceOf(error)
+        List(
+          Result.diff(stackTrace, "password")(!_.contains(_)),
+          Result.diff(stackTrace, "Caused by: java.io.IOException: test")(_.contains(_)),
+          Result.diff(
+            stackTrace,
+            "Suppressed: java.io.FileNotFoundException: http://***@localhost:8000/status/404?***"
+          )(_.contains(_)),
+        )
+      }
+    )
+  }
+
+  def testCyclicCauses: Result = {
+    val first  = new IOException(uriWithSecrets)
+    val second = new IOException("second", first)
+    first.initCause(second)
+    Result.all(
+      List(first, second).flatMap(errorsWithCause(requestTo(uriWithSecrets), _)).flatMap { error =>
+        List(
+          Result.diff(stackTraceOf(error), "password")(!_.contains(_)),
+          assertCauseInStackTrace(error, "java.io.IOException: second"),
+          assertCauseInStackTrace(error, "java.io.IOException: http://***@localhost:8000/status/404?***"),
+        )
+      }
+    )
+  }
+
+  def testUriSyntaxCause: Result = {
+    val cause      = syntaxError(uriWithSecrets)
+    val nested     = new IOException("nested")
+    val suppressed = new IOException("suppressed")
+    cause.initCause(nested)
+    cause.addSuppressed(suppressed)
+    Result.all(
+      errorsWithCause(requestTo(uriWithSecrets), cause).flatMap { error =>
+        List(
+          error.getCause.getClass.getName ==== "java.net.URISyntaxException",
+          assertSame(error.getCause.getCause, nested),
+          error.getCause.getSuppressed.toList.map(_.getMessage) ==== List("suppressed"),
+        )
+      }
+    )
+  }
+
+  def testCauseWithToString: Result = {
+    val cause = new RuntimeException("test") {
+      override def toString: String = s"Failed: $uriWithSecrets"
+    }
+    Result.all(
+      errorsWithCause(requestTo("http://localhost/"), cause)
+        .map(assertCauseInStackTrace(_, "Failed: http://***@localhost:8000/status/404?***"))
+    )
+  }
+
+  def testCauseWithoutMessage: Result = {
+    val cause = new IOException()
+    cause.initCause(new IOException(uriWithSecrets))
+    Result.all(
+      errorsWithCause(requestTo(uriWithSecrets), cause).flatMap { error =>
+        List(
+          assertCauseInStackTrace(error, "java.io.IOException"),
+          assertCauseInStackTrace(error, "java.io.IOException: http://***@localhost:8000/status/404?***"),
+        )
+      }
     )
   }
 }
