@@ -4,11 +4,12 @@ import java.io.IOException
 import java.net._
 import javax.net.ssl.HttpsURLConnection
 import cats.syntax.all._
+import com.ibm.icu.text.IDNA
 import just.http.core.Request
 import just.http.core.Request.Params
 import just.http.core.Request.Param
 
-import java.util.Locale
+import java.util.{EnumSet, Locale, Set => JSet}
 import scala.util.matching.Regex
 
 /** @author Kevin Lee
@@ -87,18 +88,31 @@ object Connection {
 
   private val invalidHostChar: Regex = "[^A-Za-z0-9._-]".r
 
-  /** IDN converts some characters to ASCII ones that are not valid in a host. For example, a fullwidth slash becomes
-    * a slash, so the request would go to a different host. IDN has an option to check this, but it also refuses
-    * an underscore.
+  /** It converts a host with the same standard and options as browsers (UTS #46, non-transitional). java.net.IDN uses
+    * the standard of 2003, which gives a different host for many characters. For example, it changes faß.de to fass.de.
     *
-    * ALLOW_UNASSIGNED is for the characters that are newer than Unicode 3.2, for example an emoji. RFC 3490 uses it
-    * for a name lookup.
+    * It is lazy, because it loads its data from files, and a host with only ASCII characters does not need it.
     */
-  private def toAsciiHost(host: String): Option[String] =
-    Either
-      .catchOnly[IllegalArgumentException](IDN.toASCII(host, IDN.ALLOW_UNASSIGNED))
-      .toOption
-      .filter(invalidHostChar.findFirstIn(_).isEmpty)
+  private lazy val browserIdna: IDNA =
+    IDNA.getUTS46Instance(IDNA.CHECK_BIDI | IDNA.CHECK_CONTEXTJ | IDNA.NONTRANSITIONAL_TO_ASCII)
+
+  /** Browsers accept a hyphen at each place of a label. */
+  private lazy val ignoredIdnaErrors: JSet[IDNA.Error] =
+    EnumSet.of(IDNA.Error.LEADING_HYPHEN, IDNA.Error.TRAILING_HYPHEN, IDNA.Error.HYPHEN_3_4)
+
+  /** The conversion changes some characters to ASCII ones that are not valid in a host. For example, a fullwidth slash
+    * becomes a slash, so the request would go to a different host. IDNA has an option to check this, but it also
+    * refuses an underscore.
+    */
+  private def toAsciiHost(host: String): Option[String] = {
+    val info      = new IDNA.Info
+    val asciiHost = browserIdna.nameToASCII(host, new java.lang.StringBuilder, info).toString
+    if (ignoredIdnaErrors.containsAll(info.getErrors)) {
+      asciiHost.some.filter(invalidHostChar.findFirstIn(_).isEmpty)
+    } else {
+      none
+    }
+  }
 
   /** It converts a host with non-ASCII characters to Punycode, because a name lookup does not do it, and changes
     * nothing else. It uses the text of the URI, because URI.getHost is null for such a host.

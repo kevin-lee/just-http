@@ -60,7 +60,8 @@ lazy val jdk = module("jdk")
       libs.effectieCore ++
         libs.effectieCe2.map(_ % Test) ++
         List(
-          libs.extrasTestingToolsEffectie
+          libs.icu4j,
+          libs.extrasTestingToolsEffectie,
         )
   )
   .dependsOn(core % props.IncludeTest)

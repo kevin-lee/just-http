@@ -36,6 +36,7 @@ object ConnectionSpec extends Properties {
     property("test toUrl with a relative URI", testToUrlRelative),
     example("test toUrl should percent-encode the non-ASCII characters after the authority", testToUrlNonAscii),
     example("test toUrl should convert a non-ASCII host to Punycode", testToUrlNonAsciiHost),
+    example("test toUrl should convert a non-ASCII host to the same host as browsers", testToUrlSameHostAsBrowsers),
     example("test toUrl should not change an ASCII host", testToUrlAsciiHost),
     example("test toUrl with each form of an invalid non-ASCII host", testToUrlInvalidHostForms),
     property("test toUrl should never move a part of the host to another part of the URL", testToUrlAnyHost)
@@ -292,7 +293,7 @@ object ConnectionSpec extends Properties {
     List(
       "http://한글.example/"                 -> "http://xn--bj0bj06e.example/",
       "https://한글.example"                 -> "https://xn--bj0bj06e.example",
-      "HTTP://WWW.한글.example./"            -> "http://WWW.xn--bj0bj06e.example./",
+      "HTTP://WWW.한글.example./"            -> "http://www.xn--bj0bj06e.example./",
       "http://한글:8000/한?글#é"               -> "http://xn--bj0bj06e:8000/%ED%95%9C?%EA%B8%80#%C3%A9",
       "http://user:p%40@한글.example:80/a@한" -> "http://user:p%40@xn--bj0bj06e.example:80/a@%ED%95%9C",
       "http://é@한글.example?a@b"            -> "http://é@xn--bj0bj06e.example?a@b",
@@ -303,12 +304,31 @@ object ConnectionSpec extends Properties {
       "http://\u00e9.example/"             -> "http://xn--9ca.example/",
       "http://e\u0301.example/"            -> "http://xn--9ca.example/",
       "http://\u00c9.example/"             -> "http://xn--9ca.example/",
-      // IDN does not know this character without ALLOW_UNASSIGNED, because it is newer than Unicode 3.2.
       "http://\ud83d\ude00.example/"       -> "http://xn--e28h.example/",
+      // A hyphen can be at each place of a label.
+      "http://-한-.example/"                -> "http://xn-----1p7k.example/",
+      "http://ab--한.example/"              -> "http://xn--ab---yo6t.example/",
+      // A label that is already in Punycode does not change.
+      "http://한.xn--fa-hia.example/"       -> "http://xn--6q8b.xn--fa-hia.example/",
     ).map { case (uri, expected) => assertUrl(uri, expected) }
   )
 
-  // IDN.toASCII does not accept an empty label or a label with more than 63 characters.
+  /** The expected hosts are the ones of the WHATWG URL class in Node.js. java.net.IDN gives a different host for each. */
+  def testToUrlSameHostAsBrowsers: Result = Result.all(
+    List(
+      "http://faß.de/"                                         -> "http://xn--fa-hia.de/",
+      "http://FA\u1e9e.de/"                                    -> "http://xn--fa-hia.de/",
+      "http://βόλος.com/"                                      -> "http://xn--nxasmm1c.com/",
+      // The zero width joiner.
+      "http://\u0dc1\u0dca\u200d\u0dbb\u0dd3.com/"             -> "http://xn--10cl1a0b660p.com/",
+      // The zero width non-joiner.
+      "http://\u0646\u0627\u0645\u0647\u200c\u0627\u06cc.com/" -> "http://xn--mgba3gch31f060k.com/",
+      // The lower case form of this character is newer than Unicode 3.2.
+      "http://\u023a.example/"                                 -> "http://xn--cgj.example/",
+    ).map { case (uri, expected) => assertUrl(uri, expected) }
+  )
+
+  // The conversion does not accept an empty label or a label with more than 63 characters.
   def testToUrlAsciiHost: Result = Result.all(
     List(
       "http://Example.COM:80/",
@@ -323,7 +343,7 @@ object ConnectionSpec extends Properties {
 
   def testToUrlInvalidHostForms: Result = Result.all(
     List(
-      // IDN.toASCII converts these characters to / @ : ? # % and a/c, which would make a different URL.
+      // The conversion changes these characters to / @ : ? # % and a/c, which would make a different URL.
       "http://a\uff0fb.example/",
       "http://a\uff20b.example/",
       "http://a\uff1a80/",
@@ -332,11 +352,19 @@ object ConnectionSpec extends Properties {
       "http://\uff0541.example/",
       "http://\u2100.example/",
       "http://한%41/",
-      // IDN.toASCII does not accept these.
+      // The conversion does not accept these.
       "http://한..example/",
       "http://\u00ad/",
       s"http://${"한" * 64}.example/",
       s"http://${0xd800.toChar.toString}.example/",
+      s"http://${"한." * 50}example/",
+      // Browsers do not accept these: a joiner at a wrong place, a character that is not in Unicode, a label that
+      // starts with a combining mark, a label with both text directions, and a label that is not valid Punycode.
+      "http://한\u200d.example/",
+      "http://한\u0378.example/",
+      "http://\u0301한.example/",
+      "http://\u05d0a.example/",
+      "http://xn--a.한/",
     ).map { uri =>
       (Connection.toUrl(URI.create(uri)) ==== Left(HttpError.MalformedUrl(URI.create(uri), "Invalid host"))).log(uri)
     }
@@ -353,7 +381,9 @@ object ConnectionSpec extends Properties {
         Gen
           .string(
             Gen.frequency1(
-              3 -> Gen.elementUnsafe("aB1.-_한é\u00df\u3002\u200b\uff0f\uff20\uff1a\uff1f\uff03\uff05\u2100".toList),
+              3 -> Gen.elementUnsafe(
+                "aB1.-_한é\u00df\u03c2\u200c\u200d\u3002\u200b\uff0f\uff20\uff1a\uff1f\uff03\uff05\u2100".toList
+              ),
               1 -> Gen.unicode.filter(!isHostDelimiter(_))
             ),
             Range.linear(1, 10)
