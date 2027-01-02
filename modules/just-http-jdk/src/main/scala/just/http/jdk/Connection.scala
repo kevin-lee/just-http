@@ -186,16 +186,46 @@ object Connection {
       connection <- openHttpConnection(validUrl)(HttpError.malformedUrl(uri, _))
     } yield connection
 
-  /** The function gets the reason when the host or the port of the url is invalid. */
-  private[jdk] def openHttpConnection(url: URL)(toError: String => HttpError): Either[HttpError, HttpConnection] =
-    openConnection(url).flatMap {
-      case connection: HttpsURLConnection =>
-        validateHostAndPort(url).bimap(toError, _ => httpsConnection(connection))
-      case connection: HttpURLConnection =>
-        validateHostAndPort(url).bimap(toError, _ => httpConnection(connection))
-      case urlConnection: URLConnection =>
-        HttpError.unsupportedUrlConnection(urlConnection).asLeft
+  /** Java sends a request on a connection that another request used only when both have the same Authenticator. So
+    * with its own Authenticator, the request gets a new connection. Else it can get the extra bytes that the server
+    * sent after the body of an earlier response, and Java does not find them.
+    *
+    * When the application has a default Authenticator, it must stay, because it has the credentials and Java keeps
+    * them for the next requests. Then only the disconnect in Response.fromConnection prevents the use of the same
+    * connection. It has no effect on a response without a body, and another request at the same time can get
+    * the connection before it.
+    *
+    * An HttpURLConnection that is not from Java can refuse an Authenticator.
+    */
+  private def useNewConnection(httpUrlConnection: HttpURLConnection): Unit =
+    if (Option(Authenticator.getDefault).isEmpty) {
+      Either
+        .catchOnly[UnsupportedOperationException](
+          // This Authenticator has no credentials, which is the same as no Authenticator.
+          httpUrlConnection.setAuthenticator(new Authenticator {})
+        )
+        .getOrElse(())
+    } else {
+      ()
     }
+
+  /** The function gets the reason when the host or the port of the url is invalid.
+    * The connection is a new one for each request (see useNewConnection).
+    */
+  private[jdk] def openHttpConnection(url: URL)(toError: String => HttpError): Either[HttpError, HttpConnection] =
+    openConnection(url)
+      .flatMap {
+        case connection: HttpsURLConnection =>
+          validateHostAndPort(url).bimap(toError, _ => httpsConnection(connection))
+        case connection: HttpURLConnection =>
+          validateHostAndPort(url).bimap(toError, _ => httpConnection(connection))
+        case urlConnection: URLConnection =>
+          HttpError.unsupportedUrlConnection(urlConnection).asLeft
+      }
+      .map { connection =>
+        useNewConnection(connection.httpUrlConnection)
+        connection
+      }
 
   def setMethod(connection: HttpConnection, requestMethod: Request.Method): Unit =
     connection.httpUrlConnection.setRequestMethod(Request.Method.render(requestMethod))

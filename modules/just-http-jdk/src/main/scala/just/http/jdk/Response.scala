@@ -45,6 +45,9 @@ object Response {
     * The InputStream throws an IOException at the end of a body that is shorter than its Content-Length.
     * So a responseHandler that does not read to the end does not get that error.
     * When the server sends more bytes than the Content-Length, the InputStream ends before the extra bytes.
+    *
+    * It disconnects the connection after the responseHandler, so that no other request reads the extra bytes as
+    * its response.
     */
   def fromConnection[A](connection: HttpConnection)(
     responseHandler: (Status, Headers, InputStream) => A
@@ -53,7 +56,7 @@ object Response {
     for {
       status <- Connection.catchIoException(Status(httpUrlConnection.getResponseCode))
       body   <- Connection.catchIoException(openBody(httpUrlConnection, status))
-      result <- handleBody(body) { input =>
+      result <- handleBody(httpUrlConnection, body) { input =>
                   val headers =
                     httpUrlConnection.getHeaderFields.asScala.toList.map {
                       case (k, v) =>
@@ -64,9 +67,17 @@ object Response {
     } yield result
   }
 
-  private def handleBody[A](body: ResponseInputStream)(f: InputStream => A): Either[HttpError, A] =
+  /** The disconnect is before the close of the body, because it has no effect after the close. */
+  private def handleBody[A](httpUrlConnection: HttpURLConnection, body: ResponseInputStream)(
+    f: InputStream => A
+  ): Either[HttpError, A] =
     try {
-      IoUtil.tryWith(body)(f).asRight
+      IoUtil
+        .tryWith(body) { input =>
+          try f(input)
+          finally httpUrlConnection.disconnect()
+        }
+        .asRight
     } catch {
       case ex: IOException if body.isFailure(ex) =>
         HttpError.ioError(ex).asLeft
