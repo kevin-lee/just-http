@@ -336,7 +336,7 @@ object NonAsciiHostSpec extends Properties {
         withRedirect(utf8("unknown://한..example/")) {
           Http.request(requestTo(redirectUri, Request.Method.get)) match {
             case Left(HttpError.IoError(error)) =>
-              error.getMessage ==== "unknown protocol: unknown"
+              error.getMessage ==== "The Location of the redirect is not a valid URL: unknown protocol: unknown"
             case actual @ (Left(_) | Right(_)) =>
               Result.failure.log(s"IoError was expected but got: ${actual.fold(HttpError.render, _ => "a response")}")
           }
