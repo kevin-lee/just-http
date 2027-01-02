@@ -103,14 +103,19 @@ object Connection {
   /** It converts a host with non-ASCII characters to Punycode, because a name lookup does not do it, and changes
     * nothing else. It uses the text of the URI, because URI.getHost is null for such a host.
     *
-    * It is None when the host has no valid form in Punycode.
+    * The decodeHost function gets only a host with non-ASCII characters. It returns the text of the host, or None
+    * when it cannot decode it.
+    *
+    * It is None when the host cannot be decoded or has no valid form in Punycode.
     */
-  private def withAsciiHost(uri: String): Option[String] =
+  private[jdk] def withAsciiHost(uri: String)(decodeHost: String => Option[String]): Option[String] =
     beforeHostAndHost
       .findFirstMatchIn(uri)
       .filter(found => nonAscii.findFirstIn(found.group(2)).nonEmpty)
       .fold(uri.some) { found =>
-        toAsciiHost(found.group(2)).map(asciiHost => s"${found.group(1)}$asciiHost${uri.drop(found.end)}")
+        decodeHost(found.group(2))
+          .flatMap(toAsciiHost)
+          .map(asciiHost => s"${found.group(1)}$asciiHost${uri.drop(found.end)}")
       }
 
   /** The host, the path and the query of the URL have only ASCII characters. A name lookup needs the host in Punycode,
@@ -121,7 +126,7 @@ object Connection {
     */
   def toUrl(uri: URI): Either[HttpError, URL] =
     for {
-      uriWithAsciiHost <- withAsciiHost(uri.toString).toRight(HttpError.malformedUrl(uri, "Invalid host"))
+      uriWithAsciiHost <- withAsciiHost(uri.toString)(_.some).toRight(HttpError.malformedUrl(uri, "Invalid host"))
       encodedUri       <- Connection.uri(percentEncodeNonAscii(uriWithAsciiHost, "UTF-8"))
       url              <- encodedUriToUrl(uri, encodedUri)
     } yield url
