@@ -19,6 +19,11 @@ object ResponseSpec extends Properties {
     example("test Headers.find with the header names in Constants", testFindConstants),
     property("test Headers.find with the null name that the JDK uses for the status line", testFindNullName),
     property("test Response.Error constructors", testErrorConstructors),
+    property("test Headers.toString should show the headers without credentials", testHeadersToString),
+    example("test Headers.toString of Headers.empty", testEmptyHeadersToString),
+    property("test Headers.toString with the null name of the status line", testHeadersToStringNullName),
+    property("test Headers.toString should hide the credentials", testHeadersToStringWithCredentials),
+    property("test Response.toString should hide the value of Set-Cookie", testResponseToString),
   )
 
   private def genName: Gen[String] = Gen.string(Gen.alpha, Range.linear(1, 10))
@@ -154,5 +159,68 @@ object ResponseSpec extends Properties {
         Result.failure.log("HttpError was expected but got DecodingFailure")
     }
     Result.all(List(decodingFailure, httpError))
+  }
+
+  private def genCredentialHeaderName: Gen[String] = for {
+    name     <- Gen.element1("Set-Cookie", "Authorization", "Proxy-Authorization", "Cookie")
+    caseName <- Gen.element1(name, name.toLowerCase(Locale.ENGLISH), name.toUpperCase(Locale.ENGLISH))
+  } yield caseName
+
+  /** The prefix makes sure that the name is not the name of a header with credentials. */
+  private def genHeadersWithoutCredentials: Gen[List[(String, List[String])]] =
+    Gens.genPair(genName.map(name => s"X-$name"), genValues).list(Range.linear(0, 3))
+
+  private def toHeaders(pairs: List[(String, List[String])]): Response.Headers =
+    Response.Headers(pairs.map(Response.Header(_)))
+
+  def testHeadersToString: Property = for {
+    pairs <- genHeadersWithoutCredentials.log("pairs")
+  } yield String.valueOf(toHeaders(pairs)) ==== s"Headers(${String.valueOf(pairs)})"
+
+  def testEmptyHeadersToString: Result =
+    String.valueOf(Response.Headers.empty) ==== "Headers(List())"
+
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def testHeadersToStringNullName: Property = for {
+    pairs <- genHeadersWithoutCredentials.log("pairs")
+  } yield {
+    val theNull: String = null
+    val all             = (theNull -> List("HTTP/1.1 200 OK")) :: pairs
+    String.valueOf(toHeaders(all)) ==== s"Headers(${String.valueOf(all)})"
+  }
+
+  def testHeadersToStringWithCredentials: Property = for {
+    name   <- genCredentialHeaderName.log("name")
+    values <- genValues.log("values")
+    before <- genHeadersWithoutCredentials.log("before")
+    after  <- genHeadersWithoutCredentials.log("after")
+  } yield {
+    val headers       = toHeaders(before ++ List(name -> values) ++ after)
+    val expectedTexts =
+      before.map(pair => String.valueOf(pair)) ++ List(s"($name,***)") ++ after.map(pair => String.valueOf(pair))
+    Result.all(
+      List(
+        String.valueOf(headers) ==== s"Headers(List(${expectedTexts.mkString(", ")}))",
+        Response.Headers.find(name, headers) ==== Some(values),
+      )
+    )
+  }
+
+  def testResponseToString: Property = for {
+    session <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("session")
+    token   <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("token")
+  } yield {
+    val response = Response(
+      Status(200),
+      toHeaders(
+        List(
+          "Set-Cookie"   -> List(s"session=$session; HttpOnly", s"token=$token"),
+          "Content-Type" -> List("application/json"),
+        )
+      ),
+      Body.empty
+    )
+    String.valueOf(response) ====
+      "Response(Status(200),Headers(List((Set-Cookie,***), (Content-Type,List(application/json)))),Body(bytes.length=0))"
   }
 }

@@ -7,6 +7,7 @@ import just.http.core.Constants.charsets
 import just.http.core.{Body, Request, Status}
 
 import java.net.URI
+import java.util.Locale
 
 /** These tests use a local server, so that they can set the status, the headers and the body of each response.
   *
@@ -23,6 +24,8 @@ object ResponseSpec extends Properties {
     example("test Http.request should return the redirect that is not followed", testRequestRedirect),
     property("test Http.download should call the handler for any success status", testDownloadSuccess),
     property("test Http.download should return UnexpectedStatus for the other statuses", testDownloadUnexpectedStatus),
+    property("test toString of the Response should hide the value of Set-Cookie", testResponseToString),
+    property("test toString of the headers in UnexpectedStatus should hide Set-Cookie", testUnexpectedStatusToString),
   )
 
   private val successStatuses: List[Int] = List(200, 201, 202, 203, 206, 226, 299)
@@ -164,6 +167,53 @@ object ResponseSpec extends Properties {
       Http.download(requestTo(uri, method))((_, _, _) => "downloaded") match {
         case Left(HttpError.UnexpectedStatus(actualStatus, headers, actualBody)) =>
           assertParts(actualStatus, headers, actualBody)(status, header, body)
+        case Left(error) =>
+          Result.failure.log(s"UnexpectedStatus was expected but got: ${HttpError.render(error)}")
+        case Right(result) =>
+          Result.failure.log(s"An error was expected but got: $result")
+      }
+    }
+
+  /** The prefix makes sure that the secret is not in the text by accident, for example in the Date header. */
+  private def genSecret: Gen[String] = Gen.string(Gen.alphaNum, Range.linear(1, 20)).map(secret => s"secret-$secret")
+
+  private def assertHiddenCookie(shown: String, secret: String): Result =
+    Result
+      .all(
+        List(
+          Result.assert(shown.toLowerCase(Locale.ENGLISH).contains("(set-cookie,***)")),
+          Result.assert(shown.contains("HTTP/1.1")),
+          Result.assert(!shown.contains(secret)),
+        )
+      )
+      .log(s"shown: $shown")
+
+  def testResponseToString: Property =
+    for {
+      status <- genStatus(successStatuses).log("status")
+      secret <- genSecret.log("secret")
+    } yield withServer(status, List("Set-Cookie" -> s"session=$secret; HttpOnly"), "body") { uri =>
+      Http.request(requestTo(uri, Request.Method.get)) match {
+        case Right(response) =>
+          assertHiddenCookie(String.valueOf(response), secret)
+        case Left(error) =>
+          Result.failure.log(s"error: ${HttpError.render(error)}")
+      }
+    }
+
+  def testUnexpectedStatusToString: Property =
+    for {
+      status <- genStatus(List(400, 401, 403, 404, 500, 503)).log("status")
+      secret <- genSecret.log("secret")
+    } yield withServer(status, List("Set-Cookie" -> s"session=$secret; HttpOnly"), "body") { uri =>
+      Http.download(requestTo(uri, Request.Method.get))((_, _, _) => "downloaded") match {
+        case Left(error @ HttpError.UnexpectedStatus(_, headers, _)) =>
+          Result.all(
+            List(
+              assertHiddenCookie(String.valueOf(headers), secret),
+              Result.assert(!String.valueOf(error).contains(secret)).log(s"error: ${String.valueOf(error)}"),
+            )
+          )
         case Left(error) =>
           Result.failure.log(s"UnexpectedStatus was expected but got: ${HttpError.render(error)}")
         case Right(result) =>
