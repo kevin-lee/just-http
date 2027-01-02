@@ -47,15 +47,23 @@ private[http] object UriSecrets {
     * http://user:12/word@localhost is a valid URI with the port 12.
     */
   private def hideUserInfo(authorityStart: String): String => String = {
-    val invalidAuthority         = s"(?is)$authorityStart(?!$validAuthority)"
-    val userInfo                 = s"(?i)$authorityStart$userInfoBeforeQuery".r
-    val misplacedWithoutQuestion = s"$invalidAuthority[^?]*@".r
-    val misplacedWithQuestion    = s"$invalidAuthority[^?]*\\?.*@.*".r
+    val invalidAuthority = s"(?i)$authorityStart(?!$validAuthority)".r
+    val userInfo         = s"(?i)$authorityStart$userInfoBeforeQuery".r
 
     text => {
-      val withoutQuestion = misplacedWithQuestion.replaceAllIn(text, "$1***")
-      val withoutInvalid  = misplacedWithoutQuestion.replaceAllIn(withoutQuestion, "$1***@")
-      userInfo.replaceAllIn(withoutInvalid, "$1***@")
+      // It looks only for the first invalid authority, because its user info ends at the last at sign of the text. A
+      // regular expression for the whole user info needs minutes for a long text with many URLs.
+      val lastAtSign       = text.lastIndexOf("@")
+      val withoutMisplaced =
+        invalidAuthority.findFirstMatchIn(text).map(_.end).filter(_ <= lastAtSign).fold(text) { start =>
+          val beforeUserInfo = text.take(start)
+          if (text.slice(start, lastAtSign).contains("?")) {
+            s"$beforeUserInfo***"
+          } else {
+            s"$beforeUserInfo***${text.drop(lastAtSign)}"
+          }
+        }
+      userInfo.replaceAllIn(withoutMisplaced, "$1***@")
     }
   }
 
@@ -79,6 +87,23 @@ private[http] object UriSecrets {
 
   /** The text can have a URL inside it, for example a message of Java. */
   def hideInText(text: String): String = hideQuery(hideUserInfoInText(text))
+
+  /** A question mark with a space or another question mark after it ends a question. */
+  private val queryWithoutAuthority: Regex = "\\?(?![\\s?])[^#]+".r
+
+  /** The message can be of any exception, so it can have the given URI, another URL or no URL.
+    *
+    * The given URI is hidden first, because hideInText cannot find a user info without two slashes before it.
+    * A message without two slashes can still have a query, for example no protocol: /put?token=secret
+    */
+  def hideInMessage(message: String, uri: String): String = {
+    val withoutUri = message.replace(uri, hide(uri))
+    if (withoutUri.contains("//")) {
+      hideInText(withoutUri)
+    } else {
+      queryWithoutAuthority.replaceAllIn(withoutUri, "?***")
+    }
+  }
 
   /** It is true when the URI has a user info that is not in the authority by the rules of RFC 3986. A message of Java
     * about such a URI can have a part of the password.
