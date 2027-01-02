@@ -4,7 +4,7 @@ import cats.syntax.all._
 import hedgehog._
 import hedgehog.runner._
 import just.http.core.Constants.charsets
-import just.http.core.{Body, Request}
+import just.http.core.{Body, Request, UriSecrets}
 
 import java.io.{PrintWriter, StringWriter}
 import java.net.{MalformedURLException, ProtocolException, URI}
@@ -39,6 +39,8 @@ object RedirectSpec extends Properties {
     property("test a Location with any Unicode character in UTF-8", testUnicode),
     property("test that a Location with any non-ASCII byte keeps the byte", testAnyByte),
     example("test a Location without a host or with an invalid port", testInvalidHostOrPort),
+    example("test that the error of an invalid host or port hides the user info", testInvalidHostOrPortWithUserInfo),
+    property("test that the error of an invalid host or port has no password", testInvalidHostOrPortWithPassword),
     example("test that a connection that must not follow redirects is returned", testFollowDisabled),
   )
 
@@ -414,6 +416,77 @@ object RedirectSpec extends Properties {
           }
       }
     )
+
+  private val misplacedUserInfo: String =
+    "The URL is written wrongly, for example without a scheme or with a character in the user info " +
+      "that is not percent-encoded"
+
+  /** The assertion gets the URI of the request and the error of each way to send it. */
+  private def assertMalformedUrl(location: String)(assertion: (URI, HttpError) => Result): Result =
+    withRedirect(302, _ => location.some) { serverUri =>
+      Result.all(
+        sendAll(serverUri, List.empty).map {
+          case (_, Left(error @ HttpError.MalformedUrl(uri, _))) =>
+            assertion(uri, error).log(s"Location: $location")
+          case (_, actual) =>
+            Result.failure.log(s"MalformedUrl was expected for $location but got: ${render(actual)}")
+        }
+      )
+    }
+
+  def testInvalidHostOrPortWithUserInfo: Result =
+    Result.all(
+      List(
+        "http:///user:password@localhost/"       -> s"$misplacedUserInfo, in the redirect to http:/***@localhost/",
+        "http:/user:password@localhost/"         -> s"$misplacedUserInfo, in the redirect to http:/***@localhost/",
+        "http:user:password@localhost/"          -> s"$misplacedUserInfo, in the redirect to http:***@localhost/",
+        "http://user:123456/word@localhost/"     -> s"$misplacedUserInfo, in the redirect to http://***@localhost/",
+        "http://user:123456#word@localhost/"     -> s"$misplacedUserInfo, in the redirect to http://***@localhost/",
+        "http://user:123456?word@localhost/"     -> s"$misplacedUserInfo, in the redirect to http://***",
+        "//user:123456/word@localhost/"          -> s"$misplacedUserInfo, in the redirect to http://***@localhost/",
+        "http://user:p@ss:99999/word@localhost/" -> "Port out of range: *** in the redirect to http://***@localhost/",
+        "http://user:password@localhost:99999/a?secret" ->
+          "Port out of range: 99999 in the redirect to http://***@localhost:99999/a?***",
+        "http://user:password@/a"                       -> "No host in the redirect to http://***@/a",
+      ).map {
+        case (location, expectedMessage) =>
+          assertMalformedUrl(location) { (uri, error) =>
+            val expected = s"$expectedMessage. URL: ${UriSecrets.hide(uri.toString)}"
+            Result.all(
+              List(
+                HttpError.render(error) ==== expected,
+                error.getMessage ==== expected,
+              )
+            )
+          }
+      }
+    )
+
+  def testInvalidHostOrPortWithPassword: Property =
+    for {
+      password  <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).map(text => s"secret-$text").log("password")
+      port      <- Gen.int(Range.linear(100000, 999999)).log("port")
+      delimiter <- Gen.element1("/", "?", "#").log("delimiter")
+      userInfo  <- Gen
+                     .element1(
+                       s"http:///user:$password",
+                       s"http:/user:$password",
+                       s"http:user:$password",
+                       s"http://user:${port.toString}$delimiter$password",
+                       s"//user:${port.toString}$delimiter$password",
+                       s"http://user:secret-@secret-:99999/$password",
+                     )
+                     .log("userInfo")
+    } yield assertMalformedUrl(s"$userInfo@localhost/") { (_, error) =>
+      Result.all(
+        List(
+          Result.diff(stackTraceOf(error), "secret-")(!_.contains(_)),
+          // Not in the stack trace, because a class name there can have the same digits.
+          Result.diff(error.getMessage, port.toString)(!_.contains(_)),
+          Result.diff(error.getMessage, "99999")(!_.contains(_)),
+        )
+      )
+    }
 
   def testFollowDisabled: Result =
     withRedirect(302, _ => "/other".some) { serverUri =>

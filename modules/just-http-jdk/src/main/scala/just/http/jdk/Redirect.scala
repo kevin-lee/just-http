@@ -85,14 +85,27 @@ private[jdk] object Redirect {
         disconnect(httpUrlConnection)
         for {
           _          <- Either.cond(requestCount < maxRequests, (), tooManyRedirects(requestCount))
-          connection <- Connection.openHttpConnection(redirectUrl) { reason =>
-                          HttpError.malformedUrl(uri, s"$reason in the redirect to ${redirectUrl.toString}")
-                        }
+          connection <- Connection.openHttpConnection(redirectUrl)(invalidHostOrPort(uri, redirectUrl, _))
           headers = headersFor(httpUrlConnection.getURL, redirectUrl, sent.headers)
           _       = Connection.setMethod(connection, method)
           _       = Connection.setRequestHeaders(connection, headers)
         } yield Sent(connection, headers).some
     }
+  }
+
+  /** HttpError.render checks only the uri for a misplaced user info, and finds a user info in the message only after two
+    * slashes. So when the redirectUrl has a misplaced user info, the message does not have it, and it has no reason,
+    * because the port in the reason can be a part of the password.
+    */
+  private def invalidHostOrPort(uri: URI, redirectUrl: URL, reason: String): HttpError = {
+    val url     = redirectUrl.toString
+    val message =
+      if (UriSecrets.hasMisplacedUserInfo(url)) {
+        s"${UriSecrets.misplacedUserInfoReason}, in the redirect to ${UriSecrets.hide(url)}"
+      } else {
+        s"${UriSecrets.hideInMessage(reason, url)} in the redirect to $url"
+      }
+    HttpError.malformedUrl(uri, message)
   }
 
   private def disconnect(httpUrlConnection: HttpURLConnection): Unit = {
