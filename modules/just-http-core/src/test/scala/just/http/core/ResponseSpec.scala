@@ -24,6 +24,11 @@ object ResponseSpec extends Properties {
     property("test Headers.toString with the null name of the status line", testHeadersToStringNullName),
     property("test Headers.toString should hide the credentials", testHeadersToStringWithCredentials),
     property("test Response.toString should hide the value of Set-Cookie", testResponseToString),
+    property("test Headers.toString should hide the user info and the query of a URI", testHeadersToStringWithUri),
+    example("test Headers.toString should hide the secrets in each form of a URI", testHeadersToStringUriForms),
+    example("test Headers.toString should not change a URI without secrets", testHeadersToStringUriWithoutSecrets),
+    example("test Headers.toString with null values", testHeadersToStringNullValues),
+    example("test Response.toString should hide the secrets in Location", testResponseToStringWithLocation),
   )
 
   private def genName: Gen[String] = Gen.string(Gen.alpha, Range.linear(1, 10))
@@ -222,5 +227,81 @@ object ResponseSpec extends Properties {
     )
     String.valueOf(response) ====
       "Response(Status(200),Headers(List((Set-Cookie,***), (Content-Type,List(application/json)))),Body(bytes.length=0))"
+  }
+
+  private def genUriHeaderName: Gen[String] = for {
+    name     <- Gen.element1("Location", "Referer")
+    caseName <- Gen.element1(name, name.toLowerCase(Locale.ENGLISH), name.toUpperCase(Locale.ENGLISH))
+  } yield caseName
+
+  def testHeadersToStringWithUri: Property = for {
+    name     <- genUriHeaderName.log("name")
+    user     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("user")
+    password <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("password")
+    code     <- Gen.string(Gen.alphaNum, Range.linear(1, 20)).log("code")
+    before   <- genHeadersWithoutCredentials.log("before")
+    after    <- genHeadersWithoutCredentials.log("after")
+  } yield {
+    val values   = List(s"http://$user:$password@localhost/callback?code=$code#top")
+    val headers  = toHeaders(before ++ List(name -> values) ++ after)
+    val expected = before ++ List(name -> List("http://***@localhost/callback?***#top")) ++ after
+    Result.all(
+      List(
+        String.valueOf(headers) ==== s"Headers(${String.valueOf(expected)})",
+        Response.Headers.find(name, headers) ==== Some(values),
+      )
+    )
+  }
+
+  private def assertLocationToString(values: List[String], expected: String): Result =
+    (String.valueOf(toHeaders(List("Location" -> values))) ==== s"Headers(List((Location,$expected)))")
+      .log(s"values: ${String.valueOf(values)}")
+
+  def testHeadersToStringUriForms: Result = Result.all(
+    List(
+      List("http://localhost/callback?code=secret")     -> "List(http://localhost/callback?***)",
+      List("http://user:password@localhost/")           -> "List(http://***@localhost/)",
+      List("/callback?code=secret")                     -> "List(/callback?***)",
+      List("//user:password@localhost/")                -> "List(//***@localhost/)",
+      List("http://user:pass/word@localhost/")          -> "List(http://***@localhost/)",
+      List("http://localhost/a b?code=secret")          -> "List(http://localhost/a b?***)",
+      // Each value is hidden on its own, so a query does not hide the next value.
+      List("/a?code=secret", "http://token@localhost/") -> "List(/a?***, http://***@localhost/)",
+    ).map { case (values, expected) => assertLocationToString(values, expected) }
+  )
+
+  def testHeadersToStringUriWithoutSecrets: Result = Result.all(
+    List(
+      List("http://localhost/a#top"),
+      List("http://localhost/users/@me"),
+      List("/a", "/b"),
+      List(""),
+      List.empty[String],
+    ).map(values => assertLocationToString(values, String.valueOf(values)))
+  )
+
+  /** A log of the headers must not throw an exception. */
+  @SuppressWarnings(Array("org.wartremover.warts.Null"))
+  def testHeadersToStringNullValues: Result = {
+    val theNull: String          = null
+    val nullValues: List[String] = null
+    Result.all(
+      List("Location", "Content-Type").flatMap { name =>
+        List(
+          String.valueOf(toHeaders(List(name -> nullValues))) ==== s"Headers(List(($name,null)))",
+          String.valueOf(toHeaders(List(name -> List(theNull)))) ==== s"Headers(List(($name,List(null))))",
+        )
+      }
+    )
+  }
+
+  def testResponseToStringWithLocation: Result = {
+    val response = Response(
+      Status(302),
+      toHeaders(List("Location" -> List("http://user:password@localhost/callback?code=secret"))),
+      Body.empty
+    )
+    String.valueOf(response) ====
+      "Response(Status(302),Headers(List((Location,List(http://***@localhost/callback?***)))),Body(bytes.length=0))"
   }
 }

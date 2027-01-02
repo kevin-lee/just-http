@@ -18,7 +18,7 @@ object RequestCompat {
 
   final class Header private (val value: (String, String)) extends AnyVal with Serializable {
 
-    /** It hides the value of a header that holds credentials. See HeaderSecrets. */
+    /** It hides the credentials and the secrets of a URI in the value. See HeaderSecrets. */
     override def toString: String = {
       val (name, headerValue) = value
       s"($name,${HeaderSecrets.hide(name, headerValue)})"
