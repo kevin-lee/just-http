@@ -22,6 +22,7 @@ object NonAsciiHostSpec extends Properties {
 
   override def tests: List[Test] = List(
     example("test that each method sends the same request as for the host in Punycode", testSameRequest),
+    example("test that each method sends the request to the same host as browsers", testSameHostAsBrowsers),
     example("test that nothing is sent when the host is invalid", testInvalidHost),
     example("test that a redirect sends the same request as for the host in Punycode", testRedirectSameRequest),
     example("test a redirect to a host with a user info before it", testRedirectUserInfo),
@@ -93,13 +94,28 @@ object NonAsciiHostSpec extends Properties {
     )
   }
 
+  /** With java.net.IDN, the host is fass.example. */
+  def testSameHostAsBrowsers: Result = withExampleProxy(echoResponse) {
+    Result.all(
+      sendAll("http://faß.example/path").map {
+        case (method, actual) =>
+          actual.map(requestLineAndHost) ==== Right(
+            List(
+              s"${Request.Method.render(method)} http://xn--fa-hia.example/path HTTP/1.1",
+              "Host: xn--fa-hia.example"
+            ).sorted
+          )
+      }
+    )
+  }
+
   def testInvalidHost: Result = {
     val requestCount = new AtomicInteger(0)
     withExampleProxy { head =>
       requestCount.incrementAndGet()
       echoResponse(head)
     } {
-      // Java converts the fullwidth slash to a slash, so the host would be a.
+      // The conversion changes the fullwidth slash to a slash, so the host would be a.
       val uri      = "http://a\uff0fb.example/"
       val expected = HttpError.malformedUrl(URI.create(uri), "Invalid host")
       Result.all(
@@ -151,6 +167,7 @@ object NonAsciiHostSpec extends Properties {
       List(
         (utf8("http://한글.example/path?q=1"), "http://xn--bj0bj06e.example/path?q=1", "xn--bj0bj06e.example"),
         (utf8("//한글.example/path?q=1"), "http://xn--bj0bj06e.example/path?q=1", "xn--bj0bj06e.example"),
+        (utf8("http://faß.example/path"), "http://xn--fa-hia.example/path", "xn--fa-hia.example"),
         (utf8("HTTP://한글.example/"), "http://xn--bj0bj06e.example/", "xn--bj0bj06e.example"),
         (
           utf8("http://www.한글.example:8001/값"),
@@ -249,7 +266,7 @@ object NonAsciiHostSpec extends Properties {
   def testRedirectInvalidHost: Result =
     Result.all(
       List(
-        // Java converts the fullwidth slash to a slash, so the host would be a.
+        // The conversion changes the fullwidth slash to a slash, so the host would be a.
         utf8("http://a\uff0fb.example/") -> "http://a\uff0fb.example/",
         utf8("http://한..example/")       -> "http://한..example/",
         utf8("//한..example/")            -> "http://한..example/",

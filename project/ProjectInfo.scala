@@ -54,6 +54,8 @@ object ProjectInfo {
 
     val Refined4s = "1.21.0"
 
+    val Icu4jVersion = "79.1"
+
     final val IncludeTest = "compile->compile;test->test"
   }
 
@@ -98,6 +100,8 @@ object ProjectInfo {
 
     lazy val refined4SRefinedCompatScala2 = "io.kevinlee" %% "refined4s-refined-compat-scala2" % props.Refined4s
     lazy val refined4SRefinedCompatScala3 = "io.kevinlee" %% "refined4s-refined-compat-scala3" % props.Refined4s
+
+    lazy val icu4j = "com.ibm.icu" % "icu4j" % props.Icu4jVersion
 
     lazy val extrasTestingToolsEffectie = "io.kevinlee" %% "extras-testing-tools-effectie" % props.ExtrasVersion % Test
 
